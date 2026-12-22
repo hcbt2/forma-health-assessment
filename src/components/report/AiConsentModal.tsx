@@ -24,34 +24,34 @@ const FOCUSABLE_SELECTOR = [
 ].join(", ");
 
 const GOAL_LABELS: Record<InsightNotice["payload"]["goal"], string> = {
-  lose: "减重 (lose)",
-  maintain: "维持 (maintain)",
-  gain: "增重 (gain)",
+  lose: "减重",
+  maintain: "维持",
+  gain: "增重",
 };
 
 const ACTIVITY_LABELS: Record<InsightNotice["payload"]["activityBand"], string> = {
-  low: "较低：每周 0–1 天 (low)",
-  medium: "中等：每周 2–3 天 (medium)",
-  high: "较高：每周 4–5 天 (high)",
-  veryHigh: "很高：每周 6–7 天 (veryHigh)",
+  low: "较低：每周 0–1 天",
+  medium: "中等：每周 2–3 天",
+  high: "较高：每周 4–5 天",
+  veryHigh: "很高：每周 6–7 天",
 };
 
 const CHANGE_LABELS: Record<InsightNotice["payload"]["changeBand"], string> = {
-  none: "无变化 (none)",
-  small: "小幅调整 (small)",
-  large: "较大幅度 (large)",
+  none: "无变化",
+  small: "小幅调整",
+  large: "较大幅度",
 };
 
-const SETTING_LABELS: Record<NonNullable<InsightNotice["payload"]["setting"]>, string> = {
-  home: "居家 (home)",
-  outdoors: "户外 (outdoors)",
-  gym: "健身房 (gym)",
+const SETTING_LABELS: Record<NonNullable<InsightNotice["payload"]["setting"]>[number], string> = {
+  home: "居家",
+  outdoors: "户外",
+  gym: "健身房",
 };
 
-const BARRIER_LABELS: Record<NonNullable<InsightNotice["payload"]["barrier"]>, string> = {
-  time: "时间不足 (time)",
-  consistency: "难以坚持 (consistency)",
-  food: "饮食管理困难 (food)",
+const BARRIER_LABELS: Record<NonNullable<InsightNotice["payload"]["barrier"]>[number], string> = {
+  time: "时间不足",
+  consistency: "难以坚持",
+  food: "饮食管理困难",
 };
 
 export function AiConsentModal({
@@ -152,15 +152,15 @@ export function AiConsentModal({
 
   const isDetailed = tier === "detailed";
   const payloadItems: Array<{ key: string; label: string; value: string }> = [
-    { key: "goal", label: "健康目标 (goal)", value: GOAL_LABELS[notice.payload.goal] },
+    { key: "goal", label: "健康目标", value: GOAL_LABELS[notice.payload.goal] },
     {
       key: "activityBand",
-      label: "运动频率分组 (activityBand)",
+      label: "运动频率分组",
       value: ACTIVITY_LABELS[notice.payload.activityBand],
     },
     {
       key: "changeBand",
-      label: "目标幅度分组 (changeBand)",
+      label: "目标幅度分组",
       value: CHANGE_LABELS[notice.payload.changeBand],
     },
   ];
@@ -168,16 +168,16 @@ export function AiConsentModal({
   if (notice.payload.setting) {
     payloadItems.push({
       key: "setting",
-      label: "运动场景偏好 (setting)",
-      value: SETTING_LABELS[notice.payload.setting],
+      label: "运动场景偏好",
+      value: notice.payload.setting.map(value => SETTING_LABELS[value]).join("、"),
     });
   }
 
   if (notice.payload.barrier) {
     payloadItems.push({
       key: "barrier",
-      label: "主要困难偏好 (barrier)",
-      value: BARRIER_LABELS[notice.payload.barrier],
+      label: "主要困难偏好",
+      value: notice.payload.barrier.map(value => BARRIER_LABELS[value]).join("、"),
     });
   }
 
@@ -238,12 +238,7 @@ export function AiConsentModal({
 
         {/* Provider & Retention Details */}
         <dl className="mt-4 space-y-2 rounded-xl border border-[#D9E6DF] bg-[#F5F9F7] p-4 text-sm">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <dt className="font-medium text-[#4A635C]">模型服务商</dt>
-            <dd data-testid="ai-consent-provider" className="font-semibold text-ink">
-              {notice.provider}
-            </dd>
-          </div>
+
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <dt className="font-medium text-[#4A635C]">数据保存期限</dt>
             <dd data-testid="ai-consent-retention" className="text-right text-ink">
@@ -314,7 +309,7 @@ export function AiConsentModal({
             className="mt-0.5 h-5 w-5 shrink-0 rounded border-[#9CB8AD] text-primary focus:ring-2 focus:ring-primary"
           />
           <span className="leading-relaxed">
-            我已阅读并了解以上外发字段与提示，同意本次由 {notice.provider} 生成
+            我已阅读并了解以上外发字段与提示，同意本次使用第三方 AI 服务生成
             {isDetailed ? " AI 详细解读" : " AI 摘要"}。
           </span>
         </label>

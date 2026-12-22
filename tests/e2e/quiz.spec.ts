@@ -27,7 +27,7 @@ async function fillSteps1To7(
   await expect(page.getByRole("heading", { name: "你的生理性别是？" })).toBeVisible();
 
   // Step 2: sex (with formula constant explanation)
-  await expect(page.getByText(/仅用于静息能量估算公式/)).toBeVisible();
+  await expect(page.getByText(/用于估算静息能量/)).toBeVisible();
   await page.getByRole("radio", { name: new RegExp(values.sex) }).click();
   await page.getByRole("button", { name: "保存并继续" }).click();
   await expect(page.getByRole("heading", { name: "你今年几岁？" })).toBeVisible();

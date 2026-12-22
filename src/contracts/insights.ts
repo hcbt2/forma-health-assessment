@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { answersSchema, preferencesSchema } from "./assessment";
+import { progressSchema, answersSchema, preferencesSchema } from "./assessment";
 
 const text = (max: number) => z.string().min(1).max(max).refine((value) => value.trim().length > 0);
 export const briefSchema = z.strictObject({ summary: text(100) });
@@ -44,3 +44,5 @@ export type Detailed = z.infer<typeof detailedSchema>;
 export type Insight<T> = { state: "idle" | "running" | "failed" } | { state: "ready"; content: T };
 export type Insights = z.infer<typeof insightsSchema>;
 export type InsightNotice = z.infer<typeof insightNoticeSchema>;
+
+export const reviewProgressSchema = progressSchema.extend({ briefNotice: insightNoticeSchema.optional() });

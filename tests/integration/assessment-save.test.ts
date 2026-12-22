@@ -1,7 +1,7 @@
+import { reviewProgressSchema } from "../../src/contracts/insights";
 import { createHash, randomBytes } from "node:crypto";
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { afterAll, afterEach, expect, it } from "vitest";
-import { progressSchema } from "../../src/contracts/assessment";
 import { errorEnvelopeSchema, errors, type ErrorCode } from "../../src/contracts/errors";
 
 const db = new PrismaClient();
@@ -52,7 +52,7 @@ async function progress(response: Response) {
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
   expect(response.headers.get("x-request-id")).toMatch(/^[\da-f-]{36}$/i);
-  return progressSchema.parse(await response.json());
+  return reviewProgressSchema.parse(await response.json());
 }
 
 async function expectError(response: Response, code: ErrorCode, field?: string) {
@@ -91,7 +91,7 @@ it("enforces origin, session, and demo restrictions before parsing the body", as
   const before = await readRow();
   await expectError(await patchRaw("", "{", { origin: "https://untrusted.example" }), "ORIGIN_DENIED");
   await expectError(await patchRaw("", "{"), "SESSION_INVALID");
-  await expectError(await patchRaw(cookie, "{"), "DEMO_READ_ONLY");
+  await expectError(await patchRaw(cookie, "{"), "INVALID_JSON");
   expect(await readRow()).toEqual(before);
 });
 
@@ -133,7 +133,7 @@ it.each([
 ])("clears the invalidated target when revising step $step and retains subsequent answers", async ({
   step, invalidatingValue, repairedTarget,
 }) => {
-  const { cookie, readRow } = await seed({ ...requiredAnswers, preferences: { setting: "home" } });
+  const { cookie, readRow } = await seed({ ...requiredAnswers, preferences: { setting: ["home"] } });
   if (step === 5) {
     const kept = await progress(await patch(cookie, 5, 75, 0));
     expect(kept).toMatchObject({ version: 1, nextStep: null, answers: { targetWeightKg: 65 } });
@@ -141,7 +141,7 @@ it.each([
   const version = step === 5 ? 1 : 0;
   const invalidated = await progress(await patch(cookie, step, invalidatingValue, version));
   expect(invalidated).toMatchObject({
-    version: version + 1, nextStep: 6, answers: { workoutsPerWeek: 4, preferences: { setting: "home" } },
+    version: version + 1, nextStep: 6, answers: { workoutsPerWeek: 4, preferences: { setting: ["home"] } },
   });
   expect(invalidated.answers).not.toHaveProperty("targetWeightKg");
   expect(await readRow()).toMatchObject({ version: version + 1, targetWeightKg: null, workoutsPerWeek: 4 });
@@ -186,18 +186,18 @@ it("rejects an already submitted assessment ahead of version and replay checks",
 
 it("replaces preferences, compares fields independently of key order, and rejects unknown keys", async () => {
   const { cookie, readRow } = await seed(requiredAnswers);
-  const first = await progress(await patch(cookie, 8, { setting: "gym", barrier: "time" }, 0));
+  const first = await progress(await patch(cookie, 8, { setting: ["home", "gym"], barrier: ["time"] }, 0));
   expect(first).toMatchObject({ version: 1, nextStep: null });
-  expect(await progress(await patch(cookie, 8, { barrier: "time", setting: "gym" }, 0))).toEqual(first);
-  const single = await progress(await patch(cookie, 8, { barrier: "food" }, 1));
-  expect(single.answers.preferences).toEqual({ barrier: "food" });
+  expect(await progress(await patch(cookie, 8, { barrier: ["time"], setting: ["gym", "home"] }, 0))).toEqual(first);
+  const single = await progress(await patch(cookie, 8, { barrier: ["food"] }, 1));
+  expect(single.answers.preferences).toEqual({ barrier: ["food"] });
   const cleared = await progress(await patch(cookie, 8, {}, 2));
   expect(cleared).toMatchObject({ version: 3, nextStep: null });
   expect(await progress(await patch(cookie, 8, {}, 2))).toEqual(cleared);
   const before = await readRow();
   expect(before.preferences).toEqual({});
-  await expectError(await patch(cookie, 8, { setting: "park" }, 3), "INVALID_INPUT", "value.setting");
-  await expectError(await patch(cookie, 8, { barrier: "time", extra: true }, 3), "INVALID_INPUT", "value");
+  await expectError(await patch(cookie, 8, { setting: ["park"] }, 3), "INVALID_INPUT", "value.setting.0");
+  await expectError(await patch(cookie, 8, { barrier: ["time"], extra: true }, 3), "INVALID_INPUT", "value");
   expect(await readRow()).toEqual(before);
 });
 

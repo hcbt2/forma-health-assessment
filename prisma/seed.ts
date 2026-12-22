@@ -44,7 +44,7 @@ export async function seedReadOnlyPaidDemoUser(db: PrismaClient) {
       data: { subscriptionStatus: "ACTIVE", activatedAt },
     });
     await tx.session.deleteMany({ where: { userId: demoUserId } });
-    const expiresAt = new Date(Date.now() + 7 * dayMs);
+    const expiresAt = null;
     await tx.session.create({ data: { userId: demoUserId, tokenHash, expiresAt } });
     return { userId: demoUserId, token, expiresAt };
   });
@@ -55,7 +55,7 @@ async function main() {
   const db = new PrismaClient();
   try {
     const { token, expiresAt } = await seedReadOnlyPaidDemoUser(db);
-    console.log(JSON.stringify({ sessionId: token, expiresAt: expiresAt.toISOString() }));
+    console.log(JSON.stringify({ sessionId: token, expiresAt }));
   } finally {
     await db.$disconnect();
   }

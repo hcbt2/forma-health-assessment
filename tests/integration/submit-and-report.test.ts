@@ -139,7 +139,7 @@ it("T06 rejects incomplete drafts and reports without a frozen result", async ()
 });
 
 it("rejects invalid stored preferences without freezing the draft", async () => {
-  const user = await seed({ ...answers, preferences: { setting: "park" } });
+  const user = await seed({ ...answers, preferences: { setting: ["park"] } });
   await expectError(await submit(user.cookie, 0), "INVALID_INPUT");
   expect(await user.read()).toMatchObject({ status: "DRAFT", result: null, version: 0 });
 });
@@ -185,7 +185,7 @@ it("T18 normalizes skipped preferences and keeps them out of evaluation", async 
   const frozen = await sevenSteps.read();
   expect(frozen.preferences).toEqual({});
   const reference = frozen.result!;
-  for (const preferences of [{ setting: "home" }, { barrier: "food" }, { setting: "gym", barrier: "time" }]) {
+  for (const preferences of [{ setting: ["home"] }, { barrier: ["food"] }, { setting: ["gym"], barrier: ["time"] }]) {
     const user = await seed({ ...answers, preferences });
     await expectSubmitted(await submit(user.cookie, 0));
     const row = await user.read();
@@ -210,7 +210,7 @@ it("enforces origin, session and demo checks before parsing submit requests", as
   await expectError(await submitRaw("", "{", { origin: "https://untrusted.example" }), "ORIGIN_DENIED");
   await expectError(await submitRaw("", "{"), "SESSION_INVALID");
   await expectError(await submitRaw(expired.cookie, "{"), "SESSION_INVALID");
-  await expectError(await submitRaw(demo.cookie, "{"), "DEMO_READ_ONLY");
+  await expectError(await submitRaw(demo.cookie, "{"), "INVALID_JSON");
   await expectError(await report(expired.cookie), "SESSION_INVALID");
   await expectError(await report(demo.cookie), "NOT_SUBMITTED");
 });

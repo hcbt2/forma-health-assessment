@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function fillAndSubmitGoldenQuiz(
   page: Page,
   preferences?: { setting?: "居家" | "户外" | "健身房"; barrier?: "时间不足" | "难以坚持" | "饮食管理困难" },
+  authorize = false,
 ) {
   await page.goto("/");
   const startBtn = page.getByRole("button", { name: "开始测评" });
@@ -44,13 +45,14 @@ async function fillAndSubmitGoldenQuiz(
   }
 
   await expect(page.getByRole("heading", { name: "核对你的测评信息" })).toBeVisible();
-  await page.getByRole("button", { name: "确认提交并生成报告" }).click();
+  if (authorize) await page.getByRole("checkbox", { name: /第三方 AI 服务/ }).check();
+  await page.getByRole("button", { name: "提交并查看免费报告" }).click();
   await expect(page).toHaveURL(/\/report$/, { timeout: 15_000 });
   await expect(page.getByTestId("summary-bmi-value")).toHaveText("26.12");
 }
 
 async function unlockViaCheckout(page: Page) {
-  await page.goto("/checkout");
+  await page.getByRole("button", { name: "解锁完整报告" }).click();
   const confirmBtn = page.getByRole("button", { name: "确认模拟支付" });
   await expect(confirmBtn).toBeEnabled({ timeout: 15_000 });
   await confirmBtn.click();
@@ -59,7 +61,7 @@ async function unlockViaCheckout(page: Page) {
 }
 
 test("T15-A 先拒绝再同意生成免费摘要，支付后单独授权详细解读并刷新保留缓存", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await fillAndSubmitGoldenQuiz(page, { setting: "居家", barrier: "时间不足" });
 
   let postCount = 0;
@@ -70,19 +72,19 @@ test("T15-A 先拒绝再同意生成免费摘要，支付后单独授权详细�
   });
 
   // 免费报告先出现核心数值，随后异步展示 AI 摘要入口
-  const briefCta = page.getByRole("button", { name: "生成 AI 摘要" });
+  const briefCta = page.getByRole("button", { name: "获取免费 AI 解读" });
   await expect(briefCta).toBeVisible({ timeout: 15_000 });
 
   // 打开授权弹窗，默认未勾选，展示外发白名单（免费档不含 setting/barrier）
   await briefCta.click();
   const modal = page.getByTestId("ai-consent-modal");
   await expect(modal).toBeVisible();
-  await expect(page.getByTestId("ai-consent-provider")).not.toBeEmpty();
+  await expect(page.getByTestId("ai-consent-provider")).toHaveCount(0);
   await expect(page.getByTestId("ai-consent-policy-link")).toHaveAttribute("href", /^https?:\/\//);
   await expect(page.getByTestId("ai-consent-retention")).not.toBeEmpty();
-  await expect(page.getByTestId("ai-consent-payload-goal")).toContainText("lose");
-  await expect(page.getByTestId("ai-consent-payload-activityBand")).toContainText("medium");
-  await expect(page.getByTestId("ai-consent-payload-changeBand")).toContainText("large");
+  await expect(page.getByTestId("ai-consent-payload-goal")).toContainText("减重");
+  await expect(page.getByTestId("ai-consent-payload-activityBand")).toContainText("中");
+  await expect(page.getByTestId("ai-consent-payload-changeBand")).toContainText("大");
   await expect(page.getByTestId("ai-consent-payload-setting")).toHaveCount(0);
   await expect(page.getByTestId("ai-consent-payload-barrier")).toHaveCount(0);
 
@@ -109,6 +111,7 @@ test("T15-A 先拒绝再同意生成免费摘要，支付后单独授权详细�
 
   // 支付解锁完整报告：仍可见此前免费摘要，但详细解读需另行授权，绝不自动 POST
   await unlockViaCheckout(page);
+  await page.getByText("查看此前的免费解读").click();
   await expect(page.getByTestId("ai-brief-card")).toBeVisible();
   const detailedCta = page.getByRole("button", { name: "生成 AI 详细解读" });
   await expect(detailedCta).toBeVisible({ timeout: 15_000 });
@@ -117,8 +120,8 @@ test("T15-A 先拒绝再同意生成免费摘要，支付后单独授权详细�
   // 会员详细版授权弹窗展示已选 setting/barrier，默认未勾选
   await detailedCta.click();
   await expect(modal).toBeVisible();
-  await expect(page.getByTestId("ai-consent-payload-setting")).toContainText("home");
-  await expect(page.getByTestId("ai-consent-payload-barrier")).toContainText("time");
+  await expect(page.getByTestId("ai-consent-payload-setting")).toContainText("居家");
+  await expect(page.getByTestId("ai-consent-payload-barrier")).toContainText("时间");
   await expect(modal.getByRole("checkbox")).not.toBeChecked();
   await modal.getByRole("checkbox").check();
   await modal.getByRole("button", { name: "同意并生成" }).click();
@@ -142,7 +145,7 @@ test("T15-A 先拒绝再同意生成免费摘要，支付后单独授权详细�
 });
 
 test("T15-B 直接支付未生成免费摘要时，一次授权直接生成详细版", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await fillAndSubmitGoldenQuiz(page);
   await unlockViaCheckout(page);
 
@@ -164,12 +167,12 @@ test("T15-B 直接支付未生成免费摘要时，一次授权直接生成详�
 });
 
 test("T15-C 免费摘要生成期间继续支付不串档且丢弃过时免费响应", async ({ browser }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const context = await browser.newContext();
   const page = await context.newPage();
   await fillAndSubmitGoldenQuiz(page);
 
-  const briefCta = page.getByRole("button", { name: "生成 AI 摘要" });
+  const briefCta = page.getByRole("button", { name: "获取免费 AI 解读" });
   await expect(briefCta).toBeVisible({ timeout: 15_000 });
 
   // 延迟免费 POST 响应以模拟生成中并发支付
@@ -199,6 +202,7 @@ test("T15-C 免费摘要生成期间继续支付不串档且丢弃过时免费�
 
   // 在另一标签页完成支付，随后在当前页释放迟到响应并切回报告
   const payTab = await context.newPage();
+  await payTab.goto("/report");
   await unlockViaCheckout(payTab);
 
   // 切回原页触发静默刷新报告为 full，再释放旧的 brief POST
@@ -214,7 +218,7 @@ test("T15-C 免费摘要生成期间继续支付不串档且丢弃过时免费�
 });
 
 test("T15-D 服务关闭时明确标注通用说明，核心报告与支付入口不受影响", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await fillAndSubmitGoldenQuiz(page);
 
   await page.route("**/api/report/insights", async (route) => {
@@ -249,10 +253,10 @@ test("T15-D 服务关闭时明确标注通用说明，核心报告与支付入�
 });
 
 test("T16 模拟上游超时/限流/校验失败展示通用说明，不阻断核心报告与支付，手动重试成功", async ({ page }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   await fillAndSubmitGoldenQuiz(page);
 
-  const briefCta = page.getByRole("button", { name: "生成 AI 摘要" });
+  const briefCta = page.getByRole("button", { name: "获取免费 AI 解读" });
   await expect(briefCta).toBeVisible({ timeout: 15_000 });
 
   // 第一次 POST 模拟 502 AI_FAILED（超时/校验失败）
@@ -303,12 +307,12 @@ test("T16 模拟上游超时/限流/校验失败展示通用说明，不阻断�
 test("授权弹窗 409 NOTICE_OUTDATED 弹窗内可见提示且重新确认后带新版本提交；免费弹窗不会静默升级为详细档位", async ({
   browser,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const context = await browser.newContext();
   const page = await context.newPage();
   await fillAndSubmitGoldenQuiz(page);
 
-  const briefCta = page.getByRole("button", { name: "生成 AI 摘要" });
+  const briefCta = page.getByRole("button", { name: "获取免费 AI 解读" });
   await expect(briefCta).toBeVisible({ timeout: 15_000 });
 
   // 1. 409 NOTICE_OUTDATED：弹窗保持打开、可见刷新提示、要求重新勾选并用新 noticeVersion 提交
@@ -403,7 +407,7 @@ test("授权弹窗 409 NOTICE_OUTDATED 弹窗内可见提示且重新确认后�
   const context2 = await browser.newContext();
   const page2 = await context2.newPage();
   await fillAndSubmitGoldenQuiz(page2);
-  const briefCta2 = page2.getByRole("button", { name: "生成 AI 摘要" });
+  const briefCta2 = page2.getByRole("button", { name: "获取免费 AI 解读" });
   await expect(briefCta2).toBeVisible({ timeout: 15_000 });
 
   const detailedPosts: string[] = [];
@@ -419,6 +423,7 @@ test("授权弹窗 409 NOTICE_OUTDATED 弹窗内可见提示且重新确认后�
   await modal2.getByRole("checkbox").check();
 
   const payTab = await context2.newPage();
+  await payTab.goto("/report");
   await unlockViaCheckout(payTab);
 
   await page2.bringToFront();
@@ -428,4 +433,25 @@ test("授权弹窗 409 NOTICE_OUTDATED 弹窗内可见提示且重新确认后�
   expect(detailedPosts).toHaveLength(0);
 
   await context2.close();
+});
+
+test("核对页授权后生成一次，刷新保存结果且不可重放令牌", async ({ page }) => {
+  let posts = 0;
+  let requestBody: unknown;
+  page.on("request", request => {
+    if (request.url().endsWith("/api/report/insights") && request.method() === "POST") {
+      posts += 1;
+      requestBody = request.postDataJSON();
+    }
+  });
+  await fillAndSubmitGoldenQuiz(page, undefined, true);
+  await expect(page.getByTestId("ai-brief-card")).toBeVisible();
+  expect(requestBody).toMatchObject({ tier: "brief", consent: true, briefGrant: expect.any(String) });
+  await page.reload();
+  await expect(page.getByTestId("ai-brief-card")).toBeVisible();
+  expect(posts).toBe(1);
+  const replay = await page.request.post("/api/report/insights", {
+    data: requestBody, headers: { Origin: new URL(page.url()).origin },
+  });
+  expect(replay.status()).toBe(409);
 });

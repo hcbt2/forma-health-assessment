@@ -1,5 +1,6 @@
 import {
   stepDefinitions,
+  normalizePreferences,
   validateTargetWeight,
   type Answers,
   type Progress,
@@ -15,17 +16,17 @@ export const GOAL_LABELS: Record<Answers["goal"], { label: string; description: 
 };
 
 export const SEX_LABELS: Record<Answers["sex"], { label: string; description: string }> = {
-  male: { label: "男性", description: "对应 Mifflin–St Jeor 公式中的男性常数" },
-  female: { label: "女性", description: "对应 Mifflin–St Jeor 公式中的女性常数" },
+  male: { label: "男性", description: "" },
+  female: { label: "女性", description: "" },
 };
 
-export const SETTING_LABELS: Record<NonNullable<Answers["preferences"]["setting"]>, string> = {
+export const SETTING_LABELS: Record<NonNullable<Answers["preferences"]["setting"]>[number], string> = {
   home: "居家",
   outdoors: "户外",
   gym: "健身房",
 };
 
-export const BARRIER_LABELS: Record<NonNullable<Answers["preferences"]["barrier"]>, string> = {
+export const BARRIER_LABELS: Record<NonNullable<Answers["preferences"]["barrier"]>[number], string> = {
   time: "时间不足",
   consistency: "难以坚持",
   food: "饮食管理困难",
@@ -52,7 +53,7 @@ export const STEP_META: Record<
     field: "sex",
     shortLabel: "生理性别",
     heading: "你的生理性别是？",
-    helper: "仅用于静息能量估算公式（Mifflin–St Jeor）的生理常数，不作其他用途。",
+    helper: "用于估算静息能量。",
   },
   3: {
     field: "age",
@@ -193,12 +194,7 @@ export function validateStep6Client(
   return parsed;
 }
 
-export function normalizePreferences(prefs: Answers["preferences"]): Answers["preferences"] {
-  const normalized: Answers["preferences"] = {};
-  if (prefs.setting) normalized.setting = prefs.setting;
-  if (prefs.barrier) normalized.barrier = prefs.barrier;
-  return normalized;
-}
+export { normalizePreferences };
 
 export function stepValuesEqual(
   step: StepNumber,
@@ -213,8 +209,7 @@ export function stepValuesEqual(
     if (typeof a !== "object" || a === null || typeof b !== "object" || b === null) return false;
     const pa = a as Answers["preferences"];
     const pb = b as Answers["preferences"];
-    return (pa.setting ?? undefined) === (pb.setting ?? undefined)
-      && (pa.barrier ?? undefined) === (pb.barrier ?? undefined);
+    return JSON.stringify(normalizePreferences(pa)) === JSON.stringify(normalizePreferences(pb));
   }
   return a === b;
 }
@@ -226,8 +221,8 @@ export function getStepField(step: StepNumber): keyof Answers {
 export function formatPreferencesSummary(prefs: Answers["preferences"] | undefined): string {
   if (!prefs) return "未填写";
   const parts: string[] = [];
-  if (prefs.setting) parts.push(`场景：${SETTING_LABELS[prefs.setting]}`);
-  if (prefs.barrier) parts.push(`困难：${BARRIER_LABELS[prefs.barrier]}`);
+  if (prefs.setting) parts.push(`场景：${prefs.setting.map(value => SETTING_LABELS[value]).join("、")}`);
+  if (prefs.barrier) parts.push(`困难：${prefs.barrier.map(value => BARRIER_LABELS[value]).join("、")}`);
   return parts.length > 0 ? parts.join(" · ") : "已跳过";
 }
 

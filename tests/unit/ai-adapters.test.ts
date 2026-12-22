@@ -19,10 +19,10 @@ it("T12/T20 builds versioned prompts with only the supplied enums", async () => 
   expect(input.promptVersion).toBe("brief-v1");
   expect(input.systemPrompt).toContain("简体中文");
   expect(JSON.parse(input.userPrompt)).toStrictEqual(payload);
-  const detailed = buildInsightPrompt("detailed", { ...payload, barrier: "food" });
-  expect(detailed.promptVersion).toBe("detailed-v2");
+  const detailed = buildInsightPrompt("detailed", { ...payload, barrier: ["food"] });
+  expect(detailed.promptVersion).toBe("detailed-v3");
   expect(detailed.systemPrompt).toContain("条件句");
-  expect(JSON.parse(detailed.userPrompt)).toStrictEqual({ ...payload, barrier: "food" });
+  expect(JSON.parse(detailed.userPrompt)).toStrictEqual({ ...payload, barrier: ["food"] });
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const fake = new FakeProvider();

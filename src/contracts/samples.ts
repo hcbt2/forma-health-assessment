@@ -13,7 +13,7 @@ export const GOLDEN_ACCEPTANCE_SAMPLE = {
 } as const satisfies { input: Omit<Answers, "preferences">; baseDate: string; expected: object };
 
 export const SYNTHETIC_PREFERENCE_SAMPLES = {
-  A: { setting: "home", barrier: "time" },
-  B: { setting: "gym", barrier: "time" },
+  A: { setting: ["home"], barrier: ["time"] },
+  B: { setting: ["gym"], barrier: ["time"] },
   C: {},
 } as const satisfies Record<string, Answers["preferences"]>;

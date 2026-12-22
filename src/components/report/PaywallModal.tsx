@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
-import Link from "next/link";
+import { useEffect, useId, useRef, useState } from "react";
 import { CheckCircle2, LockOpen, ShieldCheck, Sparkles, X } from "lucide-react";
 import {
   CONSENT_GATED_AI_ITEMS,
@@ -12,6 +11,7 @@ import {
 type PaywallModalProps = {
   open: boolean;
   onClose: () => void;
+  checkPayment: () => Promise<"free" | "full" | undefined>;
 };
 
 const FOCUSABLE_SELECTOR = [
@@ -23,13 +23,47 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(", ");
 
-export function PaywallModal({ open, onClose }: PaywallModalProps) {
+export function PaywallModal({ open, onClose, checkPayment }: PaywallModalProps) {
   const titleId = useId();
   const descId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const previousScrollYRef = useRef<number>(0);
+
+  const [phase, setPhase] = useState<"idle" | "busy" | "recheck" | "blocked">("idle");
+  const [message, setMessage] = useState("");
+  const pending = useRef(false);
+  const observedActive = useRef(false);
+
+  async function confirm(recheckOnly: boolean) {
+    if (pending.current) return;
+    pending.current = true;
+    setPhase("busy");
+    setMessage("");
+    try {
+      if (!recheckOnly) {
+        const response = await fetch("/pay", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: "{}", signal: AbortSignal.timeout(15_000),
+        }).catch(() => undefined);
+        if (response?.ok) {
+          observedActive.current = (await response.json().catch(() => null))?.subscriptionStatus === "ACTIVE";
+        } else if (response?.status === 404 || response?.status === 403) {
+          setPhase("blocked");
+          setMessage(response.status === 404 ? "模拟支付暂未开放。" : "当前会话无法支付。");
+          return;
+        }
+      }
+      const access = await checkPayment();
+      if (access === "full") return;
+      const retry = access === "free" && !observedActive.current;
+      setPhase(retry ? "idle" : "recheck");
+      setMessage(retry ? "尚未解锁，你可以重新确认。" : "还无法确认解锁状态，请重新查询。");
+    } finally {
+      pending.current = false;
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +82,7 @@ export function PaywallModal({ open, onClose }: PaywallModalProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        if (!pending.current) onClose();
         return;
       }
 
@@ -103,7 +137,7 @@ export function PaywallModal({ open, onClose }: PaywallModalProps) {
       aria-describedby={descId}
       className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-3 sm:items-center sm:p-4"
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !pending.current) onClose();
       }}
     >
       <div
@@ -124,7 +158,7 @@ export function PaywallModal({ open, onClose }: PaywallModalProps) {
             ref={closeButtonRef}
             type="button"
             aria-label="关闭弹窗"
-            onClick={onClose}
+            onClick={() => { if (!pending.current) onClose(); }}
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#4A635C] hover:bg-[#F2F6F4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
           >
             <X className="h-5 w-5" aria-hidden="true" />
@@ -200,14 +234,14 @@ export function PaywallModal({ open, onClose }: PaywallModalProps) {
 
         {/* Actions */}
         <div className="mt-5 flex flex-col gap-2.5">
-          <Link href="/checkout" className="primary-action no-underline">
-            去模拟收银台
-          </Link>
-          <button
-            type="button"
-            onClick={onClose}
-            className="secondary-action"
-          >
+          {message && <p role="status" className="text-sm">{message}</p>}
+          {phase !== "blocked" && (
+            <button type="button" disabled={phase === "busy"} className="primary-action"
+              onClick={() => void confirm(phase === "recheck")}>
+              {phase === "busy" ? "正在确认…" : phase === "recheck" ? "重查状态" : "确认模拟支付"}
+            </button>
+          )}
+          <button type="button" onClick={onClose} disabled={phase === "busy"} className="secondary-action">
             暂不解锁
           </button>
         </div>

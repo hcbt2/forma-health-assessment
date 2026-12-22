@@ -6,7 +6,6 @@ export const PRODUCT_INFO = {
   disclaimer: "仅供演示，不会扣款或自动续费",
 } as const;
 
-export const CHECKOUT_UNLOCK_FLASH_KEY = "forma:checkout:unlocked-flash";
 export const SESSION_EXPIRED_NOTICE_KEY = "forma:session:expired-notice";
 
 export const IMMEDIATE_UNLOCK_ITEMS = [

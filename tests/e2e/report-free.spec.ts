@@ -46,7 +46,7 @@ test("完整提交流程进入免费报告页，白名单零泄露且双向路�
     (res) => res.url().endsWith("/api/report") && res.request().method() === "GET",
   );
 
-  await page.getByRole("button", { name: "确认提交并生成报告" }).click();
+  await page.getByRole("button", { name: "提交并查看免费报告" }).click();
 
   const submitRes = await submitResponsePromise;
   expect(submitRes.status()).toBe(200);
@@ -67,18 +67,12 @@ test("完整提交流程进入免费报告页，白名单零泄露且双向路�
   expect(reportRaw).not.toMatch(/dailyKcal|targetDate|curve/);
 
   // 免费报告核心摘要与锁定项展示
-  await expect(page.getByRole("heading", { name: "你的健康测评摘要" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "你的测评结果" })).toBeVisible();
   await expect(page.getByTestId("summary-bmi-value")).toHaveText("26.12");
   await expect(page.getByTestId("summary-delta-value")).toHaveText("-15 kg");
 
-  for (const title of [
-    "每日维持能量估算",
-    "目标预测日期",
-    "每周变化趋势图",
-    "AI 详细解读与首周行动",
-  ]) {
-    await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  }
+  await expect(page.getByRole("button", { name: "解锁完整报告" })).toBeVisible();
+  await expect(page.getByTestId("full-daily-kcal-value")).toHaveCount(0);
 
   // 检查页面 HTML 源码及 SSR 响应中不含付费字段键名
   const domHtml = await page.content();
@@ -113,7 +107,7 @@ test("免费报告页在 375px 手机与 1440px 桌面均无横向溢出且无�
   const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
   const page = await context.newPage();
   await completeQuizToReview(page);
-  await page.getByRole("button", { name: "确认提交并生成报告" }).click();
+  await page.getByRole("button", { name: "提交并查看免费报告" }).click();
   await expect(page).toHaveURL(/\/report$/);
   await expect(page.getByTestId("summary-bmi-value")).toHaveText("26.12");
 

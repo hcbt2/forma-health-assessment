@@ -5,16 +5,15 @@ test("首访首页建立匿名会话，返回首页复用会话显示继续测�
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(page.getByRole("heading", { name: "从你的目标开始" })).toBeVisible();
 
-  const subtitle = page.getByText("看懂目标差距，找到这周能做的一件事");
+  const subtitle = page.getByText("回答 7 个问题，了解体重差距，找到适合自己的第一步。");
   await expect(subtitle).toBeVisible();
   expect(await subtitle.evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(16);
 
   // 标注为“示例”的报告预览卡、7天 Cookie 保存与非医疗声明
   await expect(page.locator("#report-example")).toBeVisible();
-  await expect(page.locator("#report-example").getByText("示例", { exact: true })).toBeVisible();
+  await expect(page.locator("#report-example").getByText("报告示例（虚构数据）", { exact: true })).toBeVisible();
   await expect(page.getByText(/7 天/)).toBeVisible();
-  await expect(page.getByText(/清除 Cookie 后将无法找回/)).toBeVisible();
-  await expect(page.getByText(/不构成任何医疗/)).toBeVisible();
+  await expect(page.getByText(/不构成医疗/)).toBeVisible();
 
   // 无横向滚动
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -135,5 +134,5 @@ test("已提交测评会话访问首页显示查看报告", async ({ page }) => 
   await expect(reportButton).toBeVisible();
   await reportButton.click();
   await expect(page).toHaveURL(/\/report$/);
-  await expect(page.getByRole("heading", { name: "你的健康测评摘要" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "你的测评结果" })).toBeVisible();
 });

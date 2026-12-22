@@ -93,8 +93,8 @@ export class FakeProvider implements AiProvider {
     const summary = fault === "content_rejected" ? "保证达标" : "可以从容易坚持的饮食和活动习惯开始，留意身体感受，再慢慢调整。";
     if (input.tier === "brief") return { rawText: JSON.stringify({ summary }) };
     const { setting, barrier } = input.payload;
-    const movement = setting ? movements[setting] : "如果想多活动，可以从舒服的散步或伸展开始。";
-    const action = barrier ? actions[barrier] : "如果想试试新习惯，可以挑一件做起来轻松的小事。";
+    const movement = setting?.length ? setting.map(value => movements[value]).join(" ") : "如果想多活动，可以从舒服的散步或伸展开始。";
+    const action = barrier?.length ? actions[barrier[0]] : "如果想试试新习惯，可以挑一件做起来轻松的小事。";
     return { rawText: JSON.stringify({
       summary,
       nutrition: "可以挑选容易准备的食物，按自己的感受安排用餐。",

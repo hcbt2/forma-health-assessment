@@ -6,10 +6,32 @@ const weight = z.number().min(35).max(250).refine(
   (value) => value === Math.round(value * 10) / 10,
   "体重最多保留一位小数",
 );
+const setting = z.enum(["home", "outdoors", "gym"]);
+const barrier = z.enum(["time", "consistency", "food"]);
+const choices = <T extends string>(schema: z.ZodType<T>, order: readonly T[]) =>
+  z.array(schema).max(3).refine(items => new Set(items).size === items.length)
+    .transform(items => order.filter(item => items.includes(item)));
+
 export const preferencesSchema = z.strictObject({
-  setting: z.enum(["home", "outdoors", "gym"]).optional(),
-  barrier: z.enum(["time", "consistency", "food"]).optional(),
+  setting: choices(setting, setting.options).optional(),
+  barrier: choices(barrier, barrier.options).optional(),
 });
+
+export function normalizePreferences(value: z.output<typeof preferencesSchema>) {
+  return { ...(value.setting?.length ? { setting: setting.options.filter(item => value.setting?.includes(item)) } : {}),
+    ...(value.barrier?.length ? { barrier: barrier.options.filter(item => value.barrier?.includes(item)) } : {}) };
+}
+
+export function readStoredPreferences(value: unknown) {
+  const parsed = z.strictObject({
+    setting: z.union([setting, z.array(setting)]).optional(),
+    barrier: z.union([barrier, z.array(barrier)]).optional(),
+  }).parse(value ?? {});
+  return normalizePreferences(preferencesSchema.parse({
+    setting: typeof parsed.setting === "string" ? [parsed.setting] : parsed.setting,
+    barrier: typeof parsed.barrier === "string" ? [parsed.barrier] : parsed.barrier,
+  }));
+}
 export const stepDefinitions = [
   { step: 1, field: "goal", schema: goal },
   { step: 2, field: "sex", schema: sex },
@@ -45,10 +67,14 @@ export const patchAssessmentRequestSchema = z.discriminatedUnion("step", [
   patchStep(stepDefinitions[6]), patchStep(stepDefinitions[7]),
 ]);
 export const createSessionRequestSchema = z.strictObject({});
-export const submitAssessmentRequestSchema = z.strictObject({ version });
+export const submitAssessmentRequestSchema = z.strictObject({
+  version,
+  briefConsent: z.strictObject({ consent: z.literal(true), noticeVersion: z.string() }).optional(),
+});
 export const payRequestSchema = z.strictObject({});
 export const postInsightsRequestSchema = z.strictObject({
   tier: z.enum(["brief", "detailed"]),
+  briefGrant: z.base64url().length(43).optional(),
   consent: z.literal(true),
   noticeVersion: z.string(),
 });

@@ -16,7 +16,7 @@ export function projectInsightPayload(answers: Input, tier: Tier): InsightPayloa
     goal: answers.goal,
     activityBand: bands[Math.floor(answers.workoutsPerWeek / 2)],
     changeBand: delta === 0 ? "none" : delta * 10 <= weight ? "small" : "large",
-    ...(tier === "detailed" && setting ? { setting } : {}),
-    ...(tier === "detailed" && barrier ? { barrier } : {}),
+    ...(tier === "detailed" && setting?.length ? { setting } : {}),
+    ...(tier === "detailed" && barrier?.length ? { barrier } : {}),
   };
 }

@@ -3,9 +3,11 @@ import "server-only";
 import type { Assessment, Prisma } from "@prisma/client";
 import type { z } from "zod";
 import {
-  answersSchema, stepDefinitions, validateTargetWeight,
+  answersSchema, normalizePreferences, readStoredPreferences, stepDefinitions, validateTargetWeight,
   type patchAssessmentRequestSchema, type Progress, type submitAssessmentRequestSchema,
 } from "../../contracts/assessment";
+import { randomBytes, createHash } from "node:crypto";
+import { getBriefNotice, briefGrantBinding } from "./insights";
 import { prisma } from "../db/client";
 import { evaluate } from "../domain/evaluate";
 import { projectProgress } from "../domain/progress";
@@ -23,7 +25,7 @@ function isReplay(progress: Progress, input: SaveStep): boolean {
   if (input.version > progress.version) return false;
   if (input.step === 8) {
     const saved = progress.answers.preferences;
-    return saved !== undefined && saved.setting === input.value.setting && saved.barrier === input.value.barrier;
+    return saved !== undefined && JSON.stringify(saved) === JSON.stringify(normalizePreferences(input.value));
   }
   return progress.answers[stepDefinitions[input.step - 1].field] === input.value;
 }
@@ -42,7 +44,7 @@ export async function saveAssessmentStep(userId: string, input: SaveStep): Promi
 
   const goal = input.step === 1 ? input.value : answers.goal;
   const weightKg = input.step === 5 ? input.value : answers.weightKg;
-  const data: Prisma.AssessmentUpdateManyMutationInput = { [field]: value, version: { increment: 1 } };
+  const data: Prisma.AssessmentUpdateManyMutationInput = { [field]: input.step === 8 ? normalizePreferences(input.value) : value, version: { increment: 1 } };
   if (input.step === 6) {
     if (goal === undefined || weightKg === undefined || validateTargetWeight(goal, weightKg, input.value)) {
       throw new AppError("INVALID_TARGET", "value");
@@ -66,7 +68,7 @@ export async function saveAssessmentStep(userId: string, input: SaveStep): Promi
 
 const submitted = { status: "SUBMITTED", reportUrl: "/report" } as const;
 
-export async function submitAssessment(userId: string, input: z.output<typeof submitAssessmentRequestSchema>) {
+export async function submitAssessment(userId: string, input: z.output<typeof submitAssessmentRequestSchema>, sessionId?: string) {
   return prisma.$transaction(async (tx) => {
     const [locked] = await tx.$queryRaw<Pick<Assessment, "id" | "status" | "version">[]>`
       SELECT id, status, version FROM assessments WHERE user_id = ${userId}::uuid FOR UPDATE
@@ -80,9 +82,12 @@ export async function submitAssessment(userId: string, input: z.output<typeof su
     if ([goal, sex, age, heightCm, weightKg, targetWeightKg, workoutsPerWeek].includes(null)) {
       throw new AppError("INCOMPLETE");
     }
+    let storedPreferences;
+    try { storedPreferences = readStoredPreferences(preferences); }
+    catch { throw new AppError("INVALID_INPUT"); }
     const parsed = answersSchema.safeParse({
       goal, sex, age, heightCm, weightKg: Number(weightKg), targetWeightKg: Number(targetWeightKg),
-      workoutsPerWeek, preferences: preferences ?? {},
+      workoutsPerWeek, preferences: storedPreferences,
     });
     if (!parsed.success) throw new AppError("INVALID_INPUT");
     const answers = parsed.data;
@@ -93,9 +98,18 @@ export async function submitAssessment(userId: string, input: z.output<typeof su
     const submittedAt = new Date();
     const baseDate = submittedAt.toISOString().slice(0, 10);
     const result = evaluate(answers, baseDate);
+    const notice = input.briefConsent && sessionId ? getBriefNotice(answers) : null;
+    const briefGrant = notice?.enabled && notice.noticeVersion === input.briefConsent?.noticeVersion
+      ? randomBytes(32).toString("base64url") : undefined;
+    const grantData = briefGrant && notice && sessionId ? {
+      briefGrantHash: createHash("sha256").update(briefGrant).digest("hex"),
+      briefGrantExpiresAt: new Date(Date.now() + 5 * 60_000),
+      briefGrantBinding: briefGrantBinding(sessionId, locked.version + 1, notice.noticeVersion, notice.payload),
+    } : {};
     await tx.assessmentResult.create({
       data: {
         assessmentId: locked.id,
+        ...grantData,
         bmi: result.bmi.toFixed(2),
         dailyKcal: result.dailyKcal,
         targetDate: new Date(`${result.targetDate}T00:00:00.000Z`),
@@ -108,6 +122,6 @@ export async function submitAssessment(userId: string, input: z.output<typeof su
       where: { id: locked.id },
       data: { status: "SUBMITTED", submittedAt, preferences: answers.preferences, version: { increment: 1 } },
     });
-    return submitted;
+    return briefGrant ? { ...submitted, briefGrant } : submitted;
   }, { isolationLevel: "ReadCommitted" });
 }

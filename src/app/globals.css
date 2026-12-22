@@ -3,11 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --color-background: #FAFAF7;
-  --color-text: #172D28;
-  --color-primary: #116552;
+  --color-background: #FCFBF5;
+  --color-text: #183D32;
+  --color-primary: #155844;
   --color-primary-hover: #0D5142;
-  --color-selected: #E1F3EB;
+  --color-selected: #E0F1E5;
   --color-surface: #FFFFFF;
   --color-border: #D9E6DF;
   --color-muted: #4A635C;
@@ -42,7 +42,7 @@ body {
   min-height: var(--touch-height);
   width: 100%;
   padding: 0.75rem 1.25rem;
-  border-radius: 0.875rem;
+  border-radius: 1.625rem;
   background: var(--color-primary);
   color: #ffffff;
   font-size: 1rem;
@@ -100,4 +100,12 @@ body {
   .secondary-action {
     transition: none;
   }
+}
+
+h1, .question-heading {
+  font-family: "Noto Serif SC", "Songti SC", SimSun, serif;
+}
+
+.primary-action {
+  min-height: 52px;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { takeBriefGrant } from "./brief-grant";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -55,6 +56,7 @@ const GENERIC_FIRST_WEEK_HABITS = [
 ] as const;
 
 export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSectionProps) {
+  const [autoGenerating, setAutoGenerating] = useState(false);
   const [loadState, setLoadState] = useState<LoadedState>({ kind: "loading" });
   const [modalOpen, setModalOpen] = useState(false);
   const [consentTier, setConsentTier] = useState<"brief" | "detailed" | null>(null);
@@ -362,13 +364,11 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
         setFeedbackMessage("AI 解读服务当前暂未开放，以下为你展示通用说明。");
       } else if (code === "QUOTA_EXCEEDED") {
         setFeedbackMessage("当前解读次数已达上限，以下为你展示通用说明。");
-      } else if (code === "DEMO_READ_ONLY") {
-        setFeedbackMessage("当前为只读演示样本，不支持发起新的 AI 生成。");
       } else if (code === "AI_FAILED") {
         setFeedbackMessage("AI 解读生成未成功，已为你展示通用说明，核心报告与解锁功能不受影响。");
       } else {
         setFeedbackMessage(
-          envelope?.error?.message ?? "AI 解读暂时不可用，已为你展示通用说明。",
+          "AI 解读暂时不可用，已为你展示通用说明。",
         );
       }
 
@@ -383,6 +383,17 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
       startPolling();
     }
   }, [closeModal, consentTier, fetchInsights, loadState, startPolling, stopPolling, submitting]);
+
+  useEffect(() => {
+    if (reportAccess !== "free") return;
+    const grant = takeBriefGrant();
+    if (!grant) return;
+    setAutoGenerating(true);
+    void fetch("/api/report/insights", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tier: "brief", consent: true, ...grant }),
+    }).catch(() => undefined).finally(async () => { await fetchInsights(); setAutoGenerating(false); });
+  }, [reportAccess, fetchInsights]);
 
   const activeTier: "brief" | "detailed" = reportAccess === "full" ? "detailed" : "brief";
   const isFull = reportAccess === "full";
@@ -490,7 +501,7 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
-          <h2 className="text-lg font-bold text-ink">AI 详细解读与首周行动</h2>
+          <h2 className="text-lg font-bold text-ink">本周行动</h2>
         </div>
         <span
           data-testid="ai-generated-badge"
@@ -500,6 +511,24 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
         </span>
       </div>
 
+      <div className="space-y-2.5 pt-1">
+        <h3 className="text-sm font-bold text-ink">首周可先尝试的 3 件小事</h3>
+        <ol data-testid="ai-detailed-first-week" className="space-y-2.5">
+          {content.firstWeek.map((item, idx) => (
+            <li
+              key={idx}
+              className="flex items-start gap-3 rounded-xl border border-[#E7F1EC] bg-white p-3.5"
+            >
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-selected text-xs font-bold text-primary">
+                {idx + 1}
+              </span>
+              <span className="text-sm leading-relaxed text-ink">{item}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <h2 className="text-lg font-bold">详细解读</h2>
       <p
         data-testid="ai-detailed-summary"
         className="rounded-xl bg-[#F5F9F7] p-4 text-base leading-relaxed text-ink"
@@ -537,23 +566,6 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
             {content.lifestyle}
           </p>
         </div>
-      </div>
-
-      <div className="space-y-2.5 pt-1">
-        <h3 className="text-sm font-bold text-ink">首周可先尝试的 3 件小事</h3>
-        <ol data-testid="ai-detailed-first-week" className="space-y-2.5">
-          {content.firstWeek.map((item, idx) => (
-            <li
-              key={idx}
-              className="flex items-start gap-3 rounded-xl border border-[#E7F1EC] bg-white p-3.5"
-            >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-selected text-xs font-bold text-primary">
-                {idx + 1}
-              </span>
-              <span className="text-sm leading-relaxed text-ink">{item}</span>
-            </li>
-          ))}
-        </ol>
       </div>
 
       <p className="text-xs text-[#4A635C]">
@@ -599,7 +611,7 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
     </section>
   );
 
-  if (loadState.kind === "loading") {
+  if (autoGenerating || loadState.kind === "loading") {
     return (
       <section aria-label="AI 解读状态" className="mt-6 space-y-4">
         <div className="flex items-center gap-2.5 rounded-2xl border border-[#D9E6DF] bg-white p-5 text-sm text-[#4A635C]">
@@ -633,7 +645,10 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
       {/* If member has an earlier free brief but hasn't generated detailed yet, preserve it */}
       {showPreviousBrief &&
         insights.brief.state === "ready" &&
-        renderBriefReady(insights.brief.content, "你此前已生成的免费摘要")}
+        <details className="text-sm">
+          <summary className="cursor-pointer text-primary">查看此前的免费解读</summary>
+          {renderBriefReady(insights.brief.content, "此前的免费解读")}
+        </details>}
 
       {/* Main Active Tier Card */}
       {activeInsight.state === "ready" ? (
@@ -656,7 +671,7 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
               </span>
             </div>
             <p className="text-sm leading-relaxed text-[#4A635C]">
-              正在等待模型返回并校验内容安全，生成期间你可以正常查看报告{isFull ? "" : "或继续解锁完整报告"}，离开页面再回来也会自动保留结果。
+              你可以先查看报告{isFull ? "" : "或继续解锁完整报告"}，离开页面再回来也会自动保留结果。
             </p>
             {pollTimedOut && (
               <div className="pt-1">
@@ -687,39 +702,13 @@ export function AiInsightsSection({ reportAccess, syncToken = 0 }: AiInsightsSec
           canRetry,
         )
       ) : (
-        <>
-          <div
-            data-testid="ai-cta-card"
-            className="rounded-2xl border border-[#D9E6DF] bg-white p-6"
-          >
-            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
-                  <h2 className="text-lg font-bold text-ink">
-                    {isFull ? "AI 详细解读与首周行动" : "AI 摘要解读（可选）"}
-                  </h2>
-                </div>
-                <p className="text-sm leading-relaxed text-[#4A635C]">
-                  {isFull
-                    ? "需另行阅读外发数据说明并单独授权，生成涵盖饮食、运动、作息与首周 3 件小事的文字建议。"
-                    : "需先查看外发数据说明并由你主动同意后才会生成，不授权也可完整查看报告。"}
-                </p>
-              </div>
-              <div className="w-full md:w-auto md:min-w-[200px]">
-                <button
-                  type="button"
-                  onClick={openConsentModal}
-                  className="primary-action"
-                >
-                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{isFull ? "生成 AI 详细解读" : "生成 AI 摘要"}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-          {isFull && renderGenericStarterHabits()}
-        </>
+        <div className="border-t border-[#D9E6DF] py-4">
+          {isFull && <h2 className="mb-3 text-lg font-bold">本周行动</h2>}
+          <button type="button" onClick={openConsentModal}
+            className={isFull ? "primary-action" : "min-h-touch text-sm font-medium text-primary underline"}>
+            {isFull ? "生成 AI 详细解读" : "获取免费 AI 解读"}
+          </button>
+        </div>
       )}
 
       <AiConsentModal

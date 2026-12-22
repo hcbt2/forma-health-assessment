@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { postInsightsRequestSchema } from "../../../../contracts/assessment";
 import { requireWriteOrigin } from "../../../../server/auth/origin";
-import { requireNonDemoWrite, requireSession } from "../../../../server/auth/session";
+import { requireSession } from "../../../../server/auth/session";
 import { AppError, readJson, withHttp } from "../../../../server/http";
 import { authorizeInsight, generateInsight, getInsights } from "../../../../server/services/insights";
 import { annotateSpan, withSpan } from "../../../../server/telemetry";
@@ -21,10 +21,9 @@ export const POST = withHttp("POST /api/report/insights", async (request) => {
     try {
       requireWriteOrigin(request);
       const session = await requireSession(request);
-      requireNonDemoWrite(session);
       const input = await readJson(request, requestSchema);
       annotateSpan({ tier: input.tier });
-      return await authorizeInsight(session.userId, input);
+      return await authorizeInsight(session.userId, input, undefined, session.id);
     } catch (error) {
       annotateSpan({ branch: "rejected", errorCategory: error instanceof AppError ? error.code : "INTERNAL_ERROR" });
       throw error;

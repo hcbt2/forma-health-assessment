@@ -1,13 +1,12 @@
 import "server-only";
 
-import { findValidSession, requireNonDemoWrite } from "../auth/session";
+import { findValidSession } from "../auth/session";
 import { generateSessionToken, hashSessionToken, serializeSessionCookie, sessionMaxAge } from "../auth/token";
 import { prisma } from "../db/client";
 
 export async function createOrReuseSession(request: Request) {
   const session = await findValidSession(request);
   if (session) {
-    requireNonDemoWrite(session);
     const assessment = await prisma.assessment.findUniqueOrThrow({
       where: { userId: session.userId },
       select: { status: true },

@@ -164,17 +164,14 @@ it("T07 enforces origin, valid sessions, JSON media type and a strictly empty ob
   expect(await subscription(user.id)).toMatchObject({ subscriptionStatus: "FREE", activatedAt: null });
 });
 
-it("T07 refreshes the dedicated paid sample and allows only reads with its fresh session", async () => {
-  const startedAt = Date.now();
+it("T07 refreshes the dedicated paid sample and keeps normal paid permissions with its fresh session", async () => {
   const initial = await seedReadOnlyPaidDemoUser(db);
   userIds.add(initial.userId);
   const firstSubscription = await subscription(initial.userId);
   const demo = await seedReadOnlyPaidDemoUser(db);
   expect(demo.userId).toBe(initial.userId);
   expect(demo.token).not.toBe(initial.token);
-  const sessionLifetime = 7 * 24 * 60 * 60 * 1000;
-  expect(demo.expiresAt.getTime()).toBeGreaterThanOrEqual(startedAt + sessionLifetime);
-  expect(demo.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + sessionLifetime);
+  expect(demo.expiresAt).toBeNull();
   expect(await subscription(demo.userId)).toEqual(firstSubscription);
   expect(await db.session.findMany({ where: { userId: demo.userId } })).toMatchObject([
     { tokenHash: hashSessionToken(demo.token), expiresAt: demo.expiresAt, revokedAt: null },
@@ -203,7 +200,9 @@ it("T07 refreshes the dedicated paid sample and allows only reads with its fresh
     access: "full", requiresPayment: false, summary: { bmi: expected.bmi, deltaKg: expected.deltaKg },
     dailyKcal: expected.dailyKcal, targetDate: expected.targetDate, curve,
   });
-  await expectError(await write("/api/assessment", cookie, "{", {}, "PATCH"), "DEMO_READ_ONLY");
-  await expectError(await write("/api/assessment/submit", cookie, "{"), "DEMO_READ_ONLY");
-  await expectError(await pay(cookie, "{"), "DEMO_READ_ONLY");
+  await expectError(await write("/api/assessment", cookie, "{", {}, "PATCH"), "INVALID_JSON");
+  await expectError(await write("/api/assessment/submit", cookie, "{"), "INVALID_JSON");
+  expect((await pay(cookie)).status).toBe(200);
+  await db.session.updateMany({ where: { userId: demo.userId }, data: { revokedAt: new Date() } });
+  await expectError(await read("/api/report", cookie), "SESSION_INVALID");
 });

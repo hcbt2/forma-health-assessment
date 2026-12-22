@@ -12,7 +12,11 @@ import {
   Loader2,
   RefreshCw,
 } from "lucide-react";
-import { progressSchema, type Answers, type Progress } from "../../contracts/assessment";
+import type { Answers } from "../../contracts/assessment";
+import { reviewProgressSchema } from "../../contracts/insights";
+import type { z } from "zod";
+import { stageBriefGrant } from "../report/brief-grant";
+type Progress = z.output<typeof reviewProgressSchema>;
 import type { ErrorEnvelope } from "../../contracts/errors";
 import { SESSION_EXPIRED_NOTICE_KEY } from "../checkout/product-info";
 import { QuizReview } from "./QuizReview";
@@ -75,7 +79,7 @@ async function fetchProgress(): Promise<
     });
     if (response.status === 401) return { kind: "unauthorized" };
     if (!response.ok) return { kind: "error" };
-    const parsed = progressSchema.safeParse(await response.json());
+    const parsed = reviewProgressSchema.safeParse(await response.json());
     if (!parsed.success) return { kind: "error" };
     return { kind: "ok", progress: parsed.data };
   } catch {
@@ -111,6 +115,7 @@ export function QuizClient() {
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
   const [lastPendingSave, setLastPendingSave] = useState<PendingSave | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [briefConsentVersion, setBriefConsentVersion] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const hydrateInputsForView = useCallback((targetView: QuizView, current: Progress) => {
@@ -358,7 +363,7 @@ export function QuizClient() {
         }
 
         if (response.ok) {
-          const parsed = progressSchema.safeParse(await response.json());
+          const parsed = reviewProgressSchema.safeParse(await response.json());
           if (!parsed.success) {
             await reconcileAndMaybeAdvance(pending, activeProgress);
             return;
@@ -519,6 +524,7 @@ export function QuizClient() {
       return;
     }
     if (view === "review") {
+      setBriefConsentVersion(null);
       transitionToView(8, progress);
       return;
     }
@@ -539,7 +545,11 @@ export function QuizClient() {
         cache: "no-store",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: progress.version }),
+        body: JSON.stringify({
+          version: progress.version,
+          ...(briefConsentVersion === progress.version && progress.briefNotice?.enabled
+            ? { briefConsent: { consent: true, noticeVersion: progress.briefNotice.noticeVersion } } : {}),
+        }),
       });
 
       if (response.status === 401) {
@@ -550,7 +560,8 @@ export function QuizClient() {
       if (response.ok) {
         let reportUrl = "/report";
         try {
-          const data = (await response.json()) as { status?: string; reportUrl?: string };
+          const data = (await response.json()) as { status?: string; reportUrl?: string; briefGrant?: string };
+          if (data.briefGrant && progress.briefNotice) stageBriefGrant(data.briefGrant, progress.briefNotice.noticeVersion);
           if (typeof data.reportUrl === "string" && data.reportUrl.startsWith("/")) {
             reportUrl = data.reportUrl;
           }
@@ -627,7 +638,7 @@ export function QuizClient() {
       setSubmitError("网络连接中断，提交未能确认，请点击下方按钮重试。");
       setIsSubmitting(false);
     }
-  }, [isSubmitting, progress, redirectToHomeInvalidSession, router, transitionToView]);
+  }, [briefConsentVersion, isSubmitting, progress, redirectToHomeInvalidSession, router, transitionToView]);
 
   const isBusy = saveState.kind === "saving" || saveState.kind === "reconciling" || isSubmitting;
   const showTargetSummary =
@@ -768,12 +779,16 @@ export function QuizClient() {
               <QuizReview
                 answers={progress.answers}
                 headingRef={attachHeadingRef}
-                onEditStep={(step) =>
-                  transitionToView(step, progress, { fromReview: true })
-                }
+                onEditStep={(step) => {
+                  setBriefConsentVersion(null);
+                  transitionToView(step, progress, { fromReview: true });
+                }}
                 onSubmit={() => void handleFinalSubmit()}
                 isSubmitting={isSubmitting}
                 submitError={submitError}
+                briefNotice={progress.briefNotice}
+                briefConsent={briefConsentVersion === progress.version}
+                onBriefConsentChange={(checked) => setBriefConsentVersion(checked ? progress.version : null)}
               />
             ) : (
               <form
@@ -979,15 +994,15 @@ export function QuizClient() {
                   <div className="space-y-5">
                     <fieldset className="space-y-2.5">
                       <legend className="text-base font-semibold text-ink">
-                        常见运动场景（可选，再次点击可取消）
+                        通常在哪里运动？（可多选）
                       </legend>
                       <div className="grid grid-cols-3 gap-2.5">
                         {(
                           Object.keys(SETTING_LABELS) as Array<
-                            NonNullable<Answers["preferences"]["setting"]>
+                            NonNullable<Answers["preferences"]["setting"]>[number]
                           >
                         ).map((settingKey) => {
-                          const active = draftPrefs.setting === settingKey;
+                          const active = draftPrefs.setting?.includes(settingKey);
                           return (
                             <button
                               key={settingKey}
@@ -997,7 +1012,7 @@ export function QuizClient() {
                                 setFieldError(null);
                                 setDraftPrefs((prev) => ({
                                   ...prev,
-                                  setting: prev.setting === settingKey ? undefined : settingKey,
+                                  setting: prev.setting?.includes(settingKey) ? prev.setting.filter(value => value !== settingKey) : [...(prev.setting ?? []), settingKey],
                                 }));
                               }}
                               className={`min-h-touch rounded-2xl border px-3 text-base font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
@@ -1015,15 +1030,15 @@ export function QuizClient() {
 
                     <fieldset className="space-y-2.5">
                       <legend className="text-base font-semibold text-ink">
-                        最常遇到的困难（可选，再次点击可取消）
+                        常遇到哪些困难？（可多选）
                       </legend>
                       <div className="space-y-2.5">
                         {(
                           Object.keys(BARRIER_LABELS) as Array<
-                            NonNullable<Answers["preferences"]["barrier"]>
+                            NonNullable<Answers["preferences"]["barrier"]>[number]
                           >
                         ).map((barrierKey) => {
-                          const active = draftPrefs.barrier === barrierKey;
+                          const active = draftPrefs.barrier?.includes(barrierKey);
                           return (
                             <button
                               key={barrierKey}
@@ -1033,7 +1048,7 @@ export function QuizClient() {
                                 setFieldError(null);
                                 setDraftPrefs((prev) => ({
                                   ...prev,
-                                  barrier: prev.barrier === barrierKey ? undefined : barrierKey,
+                                  barrier: prev.barrier?.includes(barrierKey) ? prev.barrier.filter(value => value !== barrierKey) : [...(prev.barrier ?? []), barrierKey],
                                 }));
                               }}
                               className={`flex min-h-touch w-full items-center justify-between rounded-2xl border px-4 py-3 text-left text-base font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
@@ -1086,7 +1101,7 @@ export function QuizClient() {
                       onClick={handleSkipPreferences}
                       className="secondary-action"
                     >
-                      跳过
+                      {draftPrefs.setting?.length || draftPrefs.barrier?.length ? "清空并跳过" : "跳过"}
                     </button>
                   )}
                 </div>

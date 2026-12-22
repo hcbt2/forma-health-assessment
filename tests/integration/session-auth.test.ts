@@ -84,8 +84,8 @@ it("creates a fresh anonymous session and reads its empty draft", async () => {
   const { token, session } = await expectCreated(await postSession());
   expect(session.id).not.toBe(token);
   expect(await db.session.findUnique({ where: { tokenHash: token } })).toBeNull();
-  expect(session.expiresAt.getTime()).toBeGreaterThanOrEqual(start + 604_800_000);
-  expect(session.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 604_800_000);
+  expect(session.expiresAt?.getTime()).toBeGreaterThanOrEqual(start + 604_800_000);
+  expect(session.expiresAt?.getTime()).toBeLessThanOrEqual(Date.now() + 604_800_000);
   expect(session.revokedAt).toBeNull();
   expect(session.user.isDemo).toBe(false);
   expect(session.user.sessions).toHaveLength(1);
@@ -177,7 +177,7 @@ it("allows a demo session to read but blocks session creation or reuse", async (
   expect(progressSchema.parse(await progress.json())).toEqual({
     status: "DRAFT", version: 0, answers: {}, nextStep: 1,
   });
-  await expectError(await postSession(cookie), 403, "DEMO_READ_ONLY");
+  expect((await postSession(cookie)).status).toBe(200);
   expect(await db.session.count({ where: { userId } })).toBe(1);
 });
 

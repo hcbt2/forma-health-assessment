@@ -5,11 +5,11 @@ import { validateInsightOutput } from "../../src/server/ai/validate";
 vi.mock("server-only", () => ({}));
 
 it("T12/T18 projects only selected fields and includes the exact ten percent boundary", () => {
-  const answers = { goal: "lose", weightKg: 70.3, targetWeightKg: 63.3, workoutsPerWeek: 3,
-    preferences: { setting: "home" }, age: 42 } as const;
+  const answers = { goal: "lose" as const, weightKg: 70.3, targetWeightKg: 63.3, workoutsPerWeek: 3,
+    preferences: { setting: ["home" as const] }, age: 42 };
   const brief = { goal: "lose", activityBand: "medium", changeBand: "small" };
   expect(projectInsightPayload(answers, "brief")).toStrictEqual(brief);
-  expect(projectInsightPayload(answers, "detailed")).toStrictEqual({ ...brief, setting: "home" });
+  expect(projectInsightPayload(answers, "detailed")).toStrictEqual({ ...brief, setting: ["home"] });
   expect(projectInsightPayload({ ...answers, weightKg: 70, targetWeightKg: 62.9 }, "brief").changeBand).toBe("large");
 });
 

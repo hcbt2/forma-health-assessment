@@ -88,7 +88,7 @@ it("T13 enforces consent, ownership, session, origin, submission and entitlement
   await expectError(await read(draft.cookie), "NOT_SUBMITTED");
   await expectError(await fetch(post("", consent, "https://untrusted.example")), "ORIGIN_DENIED");
   await expectError(await fetch(post("")), "SESSION_INVALID");
-  await expectError(await fetch(post(demo.cookie)), "DEMO_READ_ONLY");
+  await expectError(await fetch(post(demo.cookie)), "INSIGHT_FORBIDDEN");
   await expectError(await fetch(post(draft.cookie)), "NOT_SUBMITTED");
   for (const [body, code] of [
     [{ ...consent, consent: false }, "INSIGHT_FORBIDDEN"],
@@ -113,7 +113,7 @@ it("T12/T18/T20 sends the displayed whitelist and keeps historical template vers
   const detailed = { ...consent, tier: "detailed" } as const;
   const movement: string[] = [];
   const updatedPrompt = (...args: Parameters<typeof buildInsightPrompt>) => ({
-    ...buildInsightPrompt(...args), promptVersion: "detailed-v3",
+    ...buildInsightPrompt(...args), promptVersion: "detailed-v4",
   });
   for (const [name, preferences] of Object.entries(SYNTHETIC_PREFERENCE_SAMPLES)) {
     const user = await seed(preferences, { paid: true });
@@ -129,7 +129,7 @@ it("T12/T18/T20 sends the displayed whitelist and keeps historical template vers
     movement.push(insights.detailed.content.movement);
     expect(insights.detailed.content.firstWeek).toHaveLength(3);
     const saved = await row(user.resultId, "DETAILED");
-    expect(saved?.promptVersion).toBe(name === "C" ? "detailed-v3" : "detailed-v2");
+    expect(saved?.promptVersion).toBe(name === "C" ? "detailed-v4" : "detailed-v3");
     const callCount = calls.length;
     expect((await generateInsight(authorized, updatedPrompt)).status).toBe(200);
     expect(calls).toHaveLength(callCount);

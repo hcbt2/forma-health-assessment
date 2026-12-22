@@ -31,7 +31,7 @@ async function fillAndSubmitGoldenQuiz(page: Page) {
   await page.getByRole("button", { name: "跳过" }).click();
   await expect(page.getByRole("heading", { name: "核对你的测评信息" })).toBeVisible();
 
-  await page.getByRole("button", { name: "确认提交并生成报告" }).click();
+  await page.getByRole("button", { name: "提交并查看免费报告" }).click();
   await expect(page).toHaveURL(/\/report$/, { timeout: 15_000 });
   await expect(page.getByTestId("summary-bmi-value")).toHaveText("26.12");
 }
@@ -65,7 +65,7 @@ async function fillAndSubmitMaintainQuiz(page: Page) {
   await page.getByRole("button", { name: "保存并继续" }).click();
 
   await page.getByRole("button", { name: "跳过" }).click();
-  await page.getByRole("button", { name: "确认提交并生成报告" }).click();
+  await page.getByRole("button", { name: "提交并查看免费报告" }).click();
   await expect(page).toHaveURL(/\/report$/, { timeout: 15_000 });
 }
 
@@ -104,34 +104,15 @@ test("T21 权益弹窗与模拟收银台在取消、关闭、刷新与后退期�
   await expect(dialog).toHaveCount(0);
   await expect(unlockBtn).toBeFocused();
 
-  // 进入独立模拟收银台
   await unlockBtn.click();
-  await page.getByRole("link", { name: "去模拟收银台" }).click();
-  await expect(page).toHaveURL(/\/checkout$/, { timeout: 15_000 });
-
-  await expect(page.getByRole("heading", { name: "模拟收银台" })).toBeVisible();
-  await expect(page.getByText("Forma 完整健康报告")).toBeVisible();
-  await expect(page.getByText("一次性解锁").first()).toBeVisible();
-  await expect(page.getByText("¥19.90")).toBeVisible();
-  await expect(page.getByText("¥0.00")).toBeVisible();
-  await expect(page.getByText("仅供演示，不会扣款或自动续费")).toBeVisible();
-  await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
-
-  // 刷新收银台仍不发 POST /pay
+  await expect(dialog.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "暂不解锁" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(unlockBtn).toBeFocused();
+  await unlockBtn.click();
   await page.reload();
-  await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
-
-  // 点击“取消并返回报告”返回免费报告
-  await page.getByRole("link", { name: "取消并返回报告" }).click();
-  await expect(page).toHaveURL(/\/report$/);
-  await expect(page.getByRole("heading", { name: "你的健康测评摘要" })).toBeVisible();
-
-  // 再次进入收银台并用浏览器后退
-  await page.goto("/checkout");
-  await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
-  await page.goBack();
-  await expect(page).toHaveURL(/\/report$/);
-
+  await expect(unlockBtn).toBeEnabled();
+  await expect(dialog).toHaveCount(0);
   expect(payRequests).toBe(0);
 });
 
@@ -172,13 +153,11 @@ test("T10 + T08-full + T22 完整断点恢复、双击防重、空对象支付�
   await page.getByRole("textbox", { name: "每周运动天数" }).fill("3");
   await page.getByRole("button", { name: "保存并继续" }).click();
   await page.getByRole("button", { name: "跳过" }).click();
-  await page.getByRole("button", { name: "确认提交并生成报告" }).click();
+  await page.getByRole("button", { name: "提交并查看免费报告" }).click();
   await expect(page).toHaveURL(/\/report$/, { timeout: 15_000 });
 
   // 免费报告 -> 权益弹窗 -> 收银台
   await page.getByRole("button", { name: "解锁完整报告" }).click();
-  await page.getByRole("link", { name: "去模拟收银台" }).click();
-  await expect(page).toHaveURL(/\/checkout$/, { timeout: 15_000 });
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
 
   // 捕获 POST /pay 并略微延迟以验证快速双击防重与“正在确认…”/隐藏取消按钮
@@ -216,7 +195,7 @@ test("T10 + T08-full + T22 完整断点恢复、双击防重、空对象支付�
   await expect(page.getByTestId("full-daily-kcal-card")).toContainText("并非减重热量处方");
   await expect(page.getByTestId("full-target-date-value")).toBeVisible();
   await expect(page.getByTestId("trend-chart-section")).toBeVisible();
-  await expect(page.getByTestId("generic-first-week-habits")).toContainText("通用示例：首周记录习惯清单");
+  await expect(page.getByRole("button", { name: "生成 AI 详细解读" })).toBeVisible();
 
   // 键盘与按钮切换周节点
   const initialWeight = await page.getByTestId("trend-selected-weight").textContent();
@@ -241,7 +220,7 @@ test("T10 + T08-full + T22 完整断点恢复、双击防重、空对象支付�
 
 test("T08-full 维持目标完整报告展示“已达到目标”与单点说明且不画折线", async ({ page }) => {
   await fillAndSubmitMaintainQuiz(page);
-  await page.goto("/checkout");
+  await page.getByRole("button", { name: "解锁完整报告" }).click();
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
   await page.getByRole("button", { name: "确认模拟支付" }).click();
   await expect(page).toHaveURL(/\/report$/, { timeout: 15_000 });
@@ -251,9 +230,9 @@ test("T08-full 维持目标完整报告展示“已达到目标”与单点说�
   await expect(page.locator(".recharts-line-curve")).toHaveCount(0);
 });
 
-test("T23-A ACTIVE 后报告拉取失败仅提供“重新加载报告”且不重发 POST /pay", async ({ page }) => {
+test("T23-A ACTIVE 后报告拉取失败仅提供“重查状态”且不重发 POST /pay", async ({ page }) => {
   await fillAndSubmitGoldenQuiz(page);
-  await page.goto("/checkout");
+  await page.getByRole("button", { name: "解锁完整报告" }).click();
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
 
   let payCount = 0;
@@ -272,11 +251,11 @@ test("T23-A ACTIVE 后报告拉取失败仅提供“重新加载报告”且不�
   });
 
   await page.getByRole("button", { name: "确认模拟支付" }).click();
-  await expect(page.getByText("模拟支付已确认，报告暂未加载")).toBeVisible();
-  await expect(page.getByRole("button", { name: "重新加载报告" })).toBeVisible();
+  await expect(page.getByText("还无法确认解锁状态，请重新查询。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "重查状态" })).toBeVisible();
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "重新加载报告" }).click();
+  await page.getByRole("button", { name: "重查状态" }).click();
   await expect(page).toHaveURL(/\/report$/);
   await expect(page.getByTestId("full-daily-kcal-value")).toHaveText("2395");
   expect(payCount).toBe(1);
@@ -284,7 +263,7 @@ test("T23-A ACTIVE 后报告拉取失败仅提供“重新加载报告”且不�
 
 test("T23-B 支付响应丢失但服务端已激活时先核对报告并直接恢复，不重放支付", async ({ page }) => {
   await fillAndSubmitGoldenQuiz(page);
-  await page.goto("/checkout");
+  await page.getByRole("button", { name: "解锁完整报告" }).click();
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
 
   let payCount = 0;
@@ -302,7 +281,7 @@ test("T23-B 支付响应丢失但服务端已激活时先核对报告并直接�
 
 test("T23-C 支付未达服务端且首轮核对失败保留“重查状态”，重查为免费后允许手动再确认", async ({ page }) => {
   await fillAndSubmitGoldenQuiz(page);
-  await page.goto("/checkout");
+  await page.getByRole("button", { name: "解锁完整报告" }).click();
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
 
   let payAttempt = 0;
@@ -325,7 +304,7 @@ test("T23-C 支付未达服务端且首轮核对失败保留“重查状态”�
   });
 
   await page.getByRole("button", { name: "确认模拟支付" }).click();
-  await expect(page.getByText("正在核对解锁状态")).toBeVisible();
+  await expect(page.getByText("还无法确认解锁状态，请重新查询。")).toBeVisible();
   await expect(page.getByRole("button", { name: "重查状态" })).toBeVisible();
   expect(payAttempt).toBe(1);
 
@@ -339,9 +318,9 @@ test("T23-C 支付未达服务端且首轮核对失败保留“重查状态”�
   expect(payAttempt).toBe(2);
 });
 
-test("T23-D 模拟支付关闭（404）与只读/无权账号（403）状态提示准确", async ({ page }) => {
+test("T23-D 模拟支付关闭（404）与无权账号（403）状态提示准确", async ({ page }) => {
   await fillAndSubmitGoldenQuiz(page);
-  await page.goto("/checkout");
+  await page.getByRole("button", { name: "解锁完整报告" }).click();
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
 
   await page.route("**/pay", (route) =>
@@ -354,22 +333,23 @@ test("T23-D 模拟支付关闭（404）与只读/无权账号（403）状态提�
     }),
   );
   await page.getByRole("button", { name: "确认模拟支付" }).click();
-  await expect(page.getByText("模拟支付暂不可用")).toBeVisible();
+  await expect(page.getByText("模拟支付暂未开放。")).toBeVisible();
 
   await page.unroute("**/pay");
-  await page.goto("/checkout");
+  await page.reload();
+  await page.getByRole("button", { name: "解锁完整报告" }).click();
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
   await page.route("**/pay", (route) =>
     route.fulfill({
       status: 403,
       contentType: "application/json",
       body: JSON.stringify({
-        error: { code: "DEMO_READ_ONLY", message: "演示样本仅供查看", requestId: "00000000-0000-4000-8000-000000000002" },
+        error: { code: "ORIGIN_DENIED", message: "来源不受信任", requestId: "00000000-0000-4000-8000-000000000002" },
       }),
     }),
   );
   await page.getByRole("button", { name: "确认模拟支付" }).click();
-  await expect(page.getByText("当前账号不可执行此操作")).toBeVisible();
+  await expect(page.getByText("当前会话无法支付。")).toBeVisible();
 });
 
 test("T24 直达收银台四态、多标签页解锁同步与迟到免费响应不覆盖完整报告", async ({ browser }) => {
@@ -402,6 +382,7 @@ test("T24 直达收银台四态、多标签页解锁同步与迟到免费响应�
     const tab1 = await context.newPage();
     await fillAndSubmitGoldenQuiz(tab1);
     await tab1.goto("/checkout");
+    await tab1.getByRole("button", { name: "解锁完整报告" }).click();
     await expect(tab1.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
 
     let tab1PayCount = 0;
@@ -413,7 +394,8 @@ test("T24 直达收银台四态、多标签页解锁同步与迟到免费响应�
 
     // 标签页 2 完成支付
     const tab2 = await context.newPage();
-    await tab2.goto("/checkout");
+    await tab2.goto("/report");
+    await tab2.getByRole("button", { name: "解锁完整报告" }).click();
     await expect(tab2.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
     await tab2.getByRole("button", { name: "确认模拟支付" }).click();
     await expect(tab2).toHaveURL(/\/report$/, { timeout: 15_000 });
@@ -496,8 +478,6 @@ test("T11 375px 手机与 1440px 桌面在权益弹窗、收银台与完整报�
   await checkNoOverflow();
 
   // 移动端：模拟收银台
-  await page.getByRole("link", { name: "去模拟收银台" }).click();
-  await expect(page).toHaveURL(/\/checkout$/, { timeout: 15_000 });
   await expect(page.getByRole("button", { name: "确认模拟支付" })).toBeEnabled();
   await checkNoOverflow();
 

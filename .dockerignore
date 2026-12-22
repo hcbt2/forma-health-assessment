@@ -12,3 +12,5 @@
 !postcss.config.mjs
 !tailwind.config.ts
 !eslint.config.mjs
+!public/
+!public/forma-walk.webp

@@ -9,7 +9,7 @@ export async function findValidSession(request: Request) {
   if (!token) return null;
 
   return prisma.session.findUnique({
-    where: { tokenHash: hashSessionToken(token), expiresAt: { gt: new Date() }, revokedAt: null },
+    where: { tokenHash: hashSessionToken(token), revokedAt: null, OR: [{ expiresAt: { gt: new Date() } }, { expiresAt: null, user: { isDemo: true } }] },
     select: { id: true, userId: true, user: { select: { isDemo: true } } },
   });
 }
@@ -18,8 +18,4 @@ export async function requireSession(request: Request) {
   const session = await findValidSession(request);
   if (!session) throw new AppError("SESSION_INVALID");
   return session;
-}
-
-export function requireNonDemoWrite(session: { user: { isDemo: boolean } }): void {
-  if (session.user.isDemo) throw new AppError("DEMO_READ_ONLY");
 }

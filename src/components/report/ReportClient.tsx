@@ -10,16 +10,13 @@ import {
   Flame,
   Info,
   Loader2,
-  Lock,
   RefreshCw,
   Scale,
-  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import type { ErrorEnvelope } from "../../contracts/errors";
 import { reportSchema, type Report } from "../../contracts/report";
 import {
-  CHECKOUT_UNLOCK_FLASH_KEY,
   SESSION_EXPIRED_NOTICE_KEY,
 } from "../checkout/product-info";
 import { AiInsightsSection } from "./AiInsightsSection";
@@ -32,46 +29,6 @@ type ReportViewState =
   | { kind: "redirecting"; message: string }
   | { kind: "error"; message: string }
   | { kind: "ready"; report: Report };
-
-const LOCKED_BENEFITS = [
-  {
-    id: "energy",
-    title: "每日维持能量估算",
-    subtitle: "结合你的身高、体重、年龄与每周运动频率，估算维持当前体重的每日参考摄入量。",
-    icon: Flame,
-  },
-  {
-    id: "timeline",
-    title: "目标预测日期",
-    subtitle: "按每周 0.5 kg 的独立线性情景，推算达到目标体重的参考时间节点。",
-    icon: Calendar,
-  },
-  {
-    id: "trend",
-    title: "每周变化趋势图",
-    subtitle: "从提交日开始按周展示体重变化参考轨迹，直观了解每个阶段的推进节奏。",
-    icon: TrendingUp,
-  },
-  {
-    id: "ai-plan",
-    title: "AI 详细解读与首周行动",
-    subtitle: "解锁后可另行授权生成饮食、运动、作息建议与 3 件可立刻上手的首周小事。",
-    icon: Sparkles,
-  },
-] as const;
-
-function consumeSessionFlag(key: string): boolean {
-  try {
-    const value = window.sessionStorage.getItem(key);
-    if (value !== null) {
-      window.sessionStorage.removeItem(key);
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
 
 function writeSessionFlag(key: string, value: string) {
   try {
@@ -110,6 +67,7 @@ export function ReportClient() {
       try {
         const response = await fetch("/api/report", {
           method: "GET",
+          signal: AbortSignal.timeout(10_000),
           cache: "no-store",
           credentials: "same-origin",
         });
@@ -170,9 +128,8 @@ export function ReportClient() {
         }
 
         setStateSync({ kind: "ready", report: parsed.data });
-        if (options?.silent) {
-          setReportSyncToken((prev) => prev + 1);
-        }
+        if (options?.silent) setReportSyncToken((prev) => prev + 1);
+        return parsed.data.access;
       } catch {
         if (reqId !== requestIdRef.current || !mountedRef.current) return;
         if (!options?.silent) {
@@ -186,11 +143,14 @@ export function ReportClient() {
     [router, setStateSync],
   );
 
+  const closePaywall = useCallback(() => setShowPaywall(false), []);
+  const checkPayment = useCallback(async () => {
+    pendingUnlockFlashRef.current = true;
+    return loadReport({ silent: true });
+  }, [loadReport]);
+
   useEffect(() => {
     mountedRef.current = true;
-    if (consumeSessionFlag(CHECKOUT_UNLOCK_FLASH_KEY)) {
-      pendingUnlockFlashRef.current = true;
-    }
 
     void loadReport();
 
@@ -201,11 +161,13 @@ export function ReportClient() {
     };
 
     window.addEventListener("pageshow", handleVisibilityOrPageShow);
+    window.addEventListener("focus", handleVisibilityOrPageShow);
     document.addEventListener("visibilitychange", handleVisibilityOrPageShow);
 
     return () => {
       mountedRef.current = false;
       window.removeEventListener("pageshow", handleVisibilityOrPageShow);
+      window.removeEventListener("focus", handleVisibilityOrPageShow);
       document.removeEventListener("visibilitychange", handleVisibilityOrPageShow);
     };
   }, [loadReport]);
@@ -304,7 +266,7 @@ export function ReportClient() {
 
       <section className="mt-6 space-y-2">
         <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-          {isFree ? "你的健康测评摘要" : "你的完整健康测评报告"}
+          {isFree ? "你的测评结果" : "你的完整健康测评报告"}
         </h1>
         <p className="text-base text-[#4A635C]">
           以下结果根据你已提交并锁定的测评信息计算得出，可随时回到本页查看。
@@ -318,7 +280,7 @@ export function ReportClient() {
       >
         <article
           data-testid="summary-bmi-card"
-          className="flex flex-col justify-between rounded-2xl border border-[#D9E6DF] bg-white p-6"
+          className="flex flex-col justify-between border-y border-[#D9E6DF] py-5"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 text-sm font-medium text-[#4A635C]">
@@ -347,7 +309,7 @@ export function ReportClient() {
 
         <article
           data-testid="summary-delta-card"
-          className="flex flex-col justify-between rounded-2xl border border-[#D9E6DF] bg-white p-6"
+          className="flex flex-col justify-between border-y border-[#D9E6DF] py-5"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 text-sm font-medium text-[#4A635C]">
@@ -377,98 +339,12 @@ export function ReportClient() {
           {/* Consent-Gated Free AI Brief (loads asynchronously after numeric report) */}
           <AiInsightsSection reportAccess="free" syncToken={reportSyncToken} />
 
-          {/* Locked Sections Preview (Pure Visual Placeholders, Zero Paid Data) */}
-          <section aria-label="完整报告待解锁内容" className="mt-8 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xl font-bold text-ink">完整报告包含以下内容</h2>
-              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4A635C]">
-                <Lock className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span>解锁后立即可见</span>
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {LOCKED_BENEFITS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <article
-                    key={item.id}
-                    data-testid={`locked-section-${item.id}`}
-                    className="flex flex-col justify-between rounded-2xl border border-[#D9E6DF] bg-white p-5"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-base font-semibold text-ink">
-                          <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
-                          <h3>{item.title}</h3>
-                        </div>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F2F6F4] px-2.5 py-0.5 text-xs font-medium text-[#4A635C]">
-                          <Lock className="h-3 w-3" aria-hidden="true" />
-                          <span>未解锁</span>
-                        </span>
-                      </div>
-                      <p className="mt-2 text-sm leading-relaxed text-[#4A635C]">
-                        {item.subtitle}
-                      </p>
-                    </div>
-
-                    {/* Pure decorative placeholder graphics */}
-                    <div aria-hidden="true" className="mt-4 rounded-xl bg-[#F5F9F7] p-3.5">
-                      {item.id === "trend" ? (
-                        <svg
-                          viewBox="0 0 240 64"
-                          className="h-14 w-full text-[#B7D3C7]"
-                          fill="none"
-                        >
-                          <path
-                            d="M8 50 L232 50"
-                            stroke="#DCEAE3"
-                            strokeWidth="1.5"
-                          />
-                          <path
-                            d="M12 18 C 68 24, 130 34, 228 44"
-                            stroke="currentColor"
-                            strokeWidth="3"
-                            strokeLinecap="round"
-                            strokeDasharray="6 6"
-                          />
-                          <circle cx="12" cy="18" r="4" fill="#116552" fillOpacity="0.35" />
-                          <circle cx="228" cy="44" r="4" fill="#116552" fillOpacity="0.35" />
-                        </svg>
-                      ) : (
-                        <div className="space-y-2">
-                          <div className="h-5 w-28 rounded-md bg-[#DCEAE3]" />
-                          <div className="h-3 w-full rounded-md bg-[#E7F1EC]" />
-                          <div className="h-3 w-3/4 rounded-md bg-[#E7F1EC]" />
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Primary Unlock CTA */}
-          <section className="mt-8 rounded-2xl border border-[#CBE4D8] bg-selected/60 p-6">
-            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-              <div className="space-y-1">
-                <h2 className="text-lg font-bold text-ink">想查看完整估算与趋势图？</h2>
-                <p className="text-base text-[#2A4A42]">
-                  解锁后即可查看每日维持能量估算、目标预测日期、每周变化趋势图与另行授权的 AI 详细解读。
-                </p>
-              </div>
-              <div className="w-full md:w-auto md:min-w-[220px]">
-                <button
-                  type="button"
-                  onClick={() => setShowPaywall(true)}
-                  className="primary-action"
-                >
-                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>解锁完整报告</span>
-                </button>
-              </div>
-            </div>
+          <section className="mt-9 space-y-3 border-t border-[#D9E6DF] pt-6 text-center">
+            <p>解锁能量估算、目标趋势与首周行动</p>
+            <button type="button" onClick={() => setShowPaywall(true)} className="primary-action">
+              解锁完整报告
+            </button>
+            <p className="text-sm">模拟支付 · 实付 ¥0</p>
           </section>
         </>
       ) : (
@@ -482,7 +358,7 @@ export function ReportClient() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <article
               data-testid="full-daily-kcal-card"
-              className="flex flex-col justify-between rounded-2xl border border-[#D9E6DF] bg-white p-6"
+              className="flex flex-col justify-between border-y border-[#D9E6DF] py-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-[#4A635C]">
@@ -509,7 +385,7 @@ export function ReportClient() {
 
             <article
               data-testid="full-target-date-card"
-              className="flex flex-col justify-between rounded-2xl border border-[#D9E6DF] bg-white p-6"
+              className="flex flex-col justify-between border-y border-[#D9E6DF] py-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-[#4A635C]">
@@ -561,7 +437,7 @@ export function ReportClient() {
       </footer>
 
       {isFree && (
-        <PaywallModal open={showPaywall} onClose={() => setShowPaywall(false)} />
+        <PaywallModal open={showPaywall} onClose={closePaywall} checkPayment={checkPayment} />
       )}
     </main>
   );

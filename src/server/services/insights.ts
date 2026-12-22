@@ -1,8 +1,8 @@
 import "server-only";
 
 import { Prisma, type AiInsight, type InsightTier } from "@prisma/client";
-import { randomUUID } from "node:crypto";
-import { preferencesSchema } from "../../contracts/assessment";
+import { createHash, randomUUID } from "node:crypto";
+import { readStoredPreferences, type Answers } from "../../contracts/assessment";
 import { briefSchema, detailedSchema, insightsResponseSchema } from "../../contracts/insights";
 import { readAiConfig, type AiConfig } from "../ai/config";
 import { projectInsightPayload, type Tier } from "../ai/projection";
@@ -20,7 +20,7 @@ const retentionText = "已通过校验的解读与最近一次授权记录随本
 async function loadReport(userId: string) {
   const [assessment, subscription] = await Promise.all([
     prisma.assessment.findUnique({ where: { userId }, select: {
-      status: true, goal: true, weightKg: true, targetWeightKg: true, workoutsPerWeek: true,
+      status: true, version: true, goal: true, weightKg: true, targetWeightKg: true, workoutsPerWeek: true,
       preferences: true, result: { select: { id: true } },
     } }),
     prisma.subscription.findUnique({ where: { userId }, select: { subscriptionStatus: true } }),
@@ -32,10 +32,11 @@ async function loadReport(userId: string) {
   }
   return {
     resultId: assessment.result.id,
+    version: assessment.version,
     full: subscription?.subscriptionStatus === "ACTIVE",
     answers: {
       goal, weightKg: weightKg.toNumber(), targetWeightKg: targetWeightKg.toNumber(), workoutsPerWeek,
-      preferences: preferencesSchema.parse(preferences ?? {}),
+      preferences: readStoredPreferences(preferences),
     },
   };
 }
@@ -71,17 +72,35 @@ export async function getInsights(userId: string, config = readAiConfig()) {
   });
 }
 
-type RequestInput = { tier: Tier; consent: boolean; noticeVersion: string };
+export function briefGrantBinding(sessionId: string, version: number, noticeVersion: string, payload: unknown) {
+  return createHash("sha256").update(JSON.stringify([sessionId, version, noticeVersion, payload])).digest("hex");
+}
 
-export async function authorizeInsight(userId: string, input: RequestInput, config = readAiConfig()) {
+export function getBriefNotice(answers: Answers, config = readAiConfig()) {
+  return {
+    enabled: config.provider !== null, provider: config.providerName, policyUrl: config.policyUrl,
+    noticeVersion: config.noticeVersion, payload: projectInsightPayload(answers, "brief"),
+    retentionText, remainingAttempts: maxAttempts,
+  };
+}
+
+type RequestInput = { tier: Tier; consent: boolean; noticeVersion: string; briefGrant?: string };
+
+export async function authorizeInsight(userId: string, input: RequestInput, config = readAiConfig(), sessionId?: string) {
   if (!input.consent) throw new AppError("INSIGHT_FORBIDDEN");
   if (!config.provider) throw new AppError("AI_DISABLED");
-  const { resultId, full, answers } = await loadReport(userId);
+  const { resultId, full, answers, version } = await loadReport(userId);
   if (input.tier !== (full ? "detailed" : "brief")) throw new AppError("INSIGHT_FORBIDDEN");
   if (input.noticeVersion !== config.noticeVersion) throw new AppError("NOTICE_OUTDATED");
+  if (input.briefGrant && (input.tier !== "brief" || !sessionId)) throw new AppError("NOTICE_OUTDATED");
+  const payload = projectInsightPayload(answers, input.tier);
   return {
+    grant: input.briefGrant && sessionId ? {
+      hash: createHash("sha256").update(input.briefGrant).digest("hex"),
+      binding: briefGrantBinding(sessionId, version, config.noticeVersion, payload),
+    } : undefined,
     userId, resultId, config, provider: config.provider, tier: input.tier,
-    payload: projectInsightPayload(answers, input.tier),
+    payload,
   };
 }
 
@@ -93,10 +112,19 @@ async function lockInsight(tx: Prisma.TransactionClient, resultId: string, tier:
 }
 
 async function claimInsight(
-  resultId: string, tier: InsightTier, config: AiConfig, metadata: Metadata,
+  resultId: string, tier: InsightTier, config: AiConfig, metadata: Metadata, grant: Authorized["grant"],
 ) {
   return prisma.$transaction(async (tx) => {
     await lockInsight(tx, resultId, tier);
+    if (grant) {
+      const { count } = await tx.assessmentResult.updateMany({
+        where: { id: resultId, briefGrantHash: grant.hash, briefGrantBinding: grant.binding,
+          briefGrantExpiresAt: { gt: new Date() },
+          assessment: { user: { NOT: { subscription: { is: { subscriptionStatus: "ACTIVE" } } } } } },
+        data: { briefGrantHash: null, briefGrantBinding: null, briefGrantExpiresAt: null },
+      });
+      if (count !== 1) throw new AppError("NOTICE_OUTDATED");
+    }
     const key = { resultId, tier };
     const row = await tx.aiInsight.findUnique({ where: { resultId_tier: key } });
     const now = new Date();
@@ -158,7 +186,7 @@ export async function generateInsight(
   const claim = await withSpan("insight.claim", async () => {
     annotateSpan({ tier });
     try {
-      const claimed = await claimInsight(resultId, dbTier, config, metadata);
+      const claimed = await claimInsight(resultId, dbTier, config, metadata, authorized.grant);
       const { row, branch } = claimed;
       annotateSpan({ branch, attemptId: row.attemptId, provider: row.provider, model: row.model,
         promptVersion: row.promptVersion });

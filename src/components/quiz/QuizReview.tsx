@@ -2,6 +2,7 @@
 
 import type { Ref } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Lock, Pencil } from "lucide-react";
+import type { InsightNotice } from "../../contracts/insights";
 import type { Answers } from "../../contracts/assessment";
 import {
   GOAL_LABELS,
@@ -19,6 +20,9 @@ type QuizReviewProps = {
   onSubmit: () => void;
   isSubmitting: boolean;
   submitError: string | null;
+  briefNotice?: InsightNotice;
+  briefConsent: boolean;
+  onBriefConsentChange: (checked: boolean) => void;
 };
 
 export function QuizReview({
@@ -27,7 +31,7 @@ export function QuizReview({
   onEditStep,
   onSubmit,
   isSubmitting,
-  submitError,
+  submitError, briefNotice, briefConsent, onBriefConsentChange,
 }: QuizReviewProps) {
   const rows: Array<{ step: StepNumber; label: string; value: string }> = [
     {
@@ -91,7 +95,7 @@ export function QuizReview({
           核对你的测评信息
         </h1>
         <p className="text-base text-[#4A635C]">
-          确认以下填写无误后再提交。如需调整，点击对应右侧的“修改”即可返回更改。
+          请确认以下信息。
         </p>
       </div>
 
@@ -100,7 +104,7 @@ export function QuizReview({
         className="flex items-start gap-2.5 rounded-2xl border border-[#D9E6DF] bg-[#F3F8F5] px-4 py-3 text-sm text-[#2A4A42]"
       >
         <Lock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        <p>提交后将锁定答案，无法再修改。你的草稿进度已保存在当前浏览器会话中。</p>
+        <p>提交后无法修改。</p>
       </div>
 
       <dl className="divide-y divide-[#E7EFEA] rounded-2xl border border-[#D9E6DF] bg-white">
@@ -129,6 +133,21 @@ export function QuizReview({
         ))}
       </dl>
 
+      {briefNotice?.enabled && (
+        <div className="space-y-2 border-t border-[#D9E6DF] py-4 text-sm">
+          <label className="flex min-h-touch items-center gap-3">
+            <input type="checkbox" checked={briefConsent} disabled={isSubmitting}
+              onChange={event => onBriefConsentChange(event.target.checked)} />
+            同意使用第三方 AI 服务生成免费解读
+          </label>
+          <details>
+            <summary className="cursor-pointer text-primary">了解发送的数据</summary>
+            <p>仅发送测评目标（{GOAL_LABELS[briefNotice.payload.goal].label}）、活动频率分组（{({low:"较少",medium:"适中",high:"较多",veryHigh:"频繁"})[briefNotice.payload.activityBand]}）和目标变化幅度（{({none:"无变化",small:"较小",large:"较大"})[briefNotice.payload.changeBand]}）。</p>
+            <p>{briefNotice.retentionText}</p>
+            <a className="text-primary underline" href={briefNotice.policyUrl} target="_blank" rel="noreferrer">隐私与数据政策</a>
+          </details>
+        </div>
+      )}
       {submitError && (
         <div
           role="alert"
@@ -153,12 +172,9 @@ export function QuizReview({
               <span>正在提交并生成报告…</span>
             </>
           ) : (
-            <span>{submitError ? "重新提交并生成报告" : "确认提交并生成报告"}</span>
+            <span>{submitError ? "重新提交" : "提交并查看免费报告"}</span>
           )}
         </button>
-        <p className="text-center text-sm text-[#4A635C]">
-          提交后将立即生成你的免费健康摘要报告，核心数据将为你固定保存。
-        </p>
       </div>
     </div>
   );

@@ -8,18 +8,18 @@
 
 - **线上演示地址**：[https://oheb.top](https://oheb.top)
 - **持续集成**：[![工程检查](https://github.com/hcbt2/forma-health-assessment/actions/workflows/ci.yml/badge.svg)](https://github.com/hcbt2/forma-health-assessment/actions/workflows/ci.yml) · [首轮验收记录](https://github.com/hcbt2/forma-health-assessment/actions/runs/51011891638)
-- **已付费只读样本** `Hk7ASbWZOPqeEBcQFef1kG5z5G3c7rtHDuiHPAkAzvQ`，有效期至 **2026-12-29 16:38:41 北京时间**。仅限合成数据的读取，写请求返回 `403 DEMO_READ_ONLY`。维护者可运行 `npm run db:seed` 生成新的 7 天样本，旧会话随即失效。
+- **长期有效的已付费演示样本** `Hk7ASbWZOPqeEBcQFef1kG5z5G3c7rtHDuiHPAkAzvQ`，使用固定合成数据并预生成详细解读。维护者可运行 `npm run db:seed` 轮换，旧值随即失效。
 
 ### 1. 浏览器完整路径体验
 1. 打开首页 `/` → 点击「开始测评」创建匿名会话（`HttpOnly` Cookie，7 天有效）。
 2. 在 `/quiz` 依次填写前 3 步 → 关闭页面或刷新重新进入 `/quiz`，验证进度从服务端精准恢复。
-3. 填完 7 步必填项（及第 8 步可跳过偏好页）→ 在确认页提交 → 进入免费报告 `/report`（仅展示 BMI、目标差值与占位锁定区）。
-4. 点击「解锁完整报告」打开权益弹窗 → 进入独立 `/checkout` 模拟收银台（展示 ¥19.90 演示价与 ¥0.00 实付声明）→ 可先点「取消并返回报告」验证绝不扣款/不调用 `/pay` → 再次进入点击「确认模拟支付」。
-5. 解锁后自动返回完整报告，查看维持参考能量估算、目标预测日期与可交互周趋势图，刷新页面仍保持已解锁状态；如需体验 AI 摘要或详细解读，可自愿打开授权弹窗同意后生成。
+3. 完成 7 道必答题及可选多选题，在核对页提交。勾选 AI 授权后，免费解读会在报告中自动生成。
+4. 点击「解锁完整报告」，在同一弹窗查看权益和实付 ¥0，确认模拟支付即可。
+5. 原页查看完整指标和趋势。详细 AI 解读需要另行授权，生成后先列出本周行动。
 
 ### 2. 评审 `curl` 可重放验证命令（付费前后差异化返回 + 幂等 `/pay`）
 
-> 在浏览器中提交一次虚构测评并停留在免费报告页。从开发者工具的 Cookie 面板复制该站点的 `sessionId` 填入 `SID`，仅在本机使用。只读样本可以直接运行第 4 条命令。
+> 在浏览器中提交一次虚构测评并停留在免费报告页。从开发者工具的 Cookie 面板复制该站点的 `sessionId` 填入 `SID`，仅在本机使用。演示样本可以直接运行第 4 条命令。
 
 ```bash
 BASE="https://oheb.top"
@@ -35,7 +35,7 @@ curl -i -b "sessionId=$SID" -H "Origin: $BASE" -H "Content-Type: application/jso
 # 3. 付费后完整态（包含 dailyKcal, targetDate, curve）
 curl -i -b "sessionId=$SID" "$BASE/api/report"
 
-# 4. 只读已付费演示样本对比验证
+# 4. 已付费演示样本对比验证
 curl -i -b "sessionId=$PAID_SID" "$BASE/api/report"
 ```
 
@@ -67,9 +67,9 @@ curl -i -b "sessionId=$PAID_SID" "$BASE/api/report"
    npx prisma generate
    npx prisma migrate deploy
    ```
-3. **生成只读付费演示样本 & 启动开发服务**：
+3. **生成付费演示样本 & 启动开发服务**：
    ```bash
-   npm run db:seed    # 打印只读付费 PAID_SID 及 7 天到期时间
+   npm run db:seed    # 打印付费 PAID_SID （长期有效）
    npm run dev        # 访问 http://localhost:3000
    ```
 4. **定期清理过期演示用户**（严格保留 `is_demo = true` 公开样本）：
@@ -171,13 +171,13 @@ erDiagram
 
 | 方法与路径 | 请求体 | 成功响应 | 核心保护与错误码 |
 |---|---|---|---|
-| `POST /api/session` | `{}` | `201` 新建 / `200` 复用 `{status}` + `Set-Cookie` | 32 字节安全随机令牌哈希存储、`HttpOnly` + `SameSite=Lax`；只读样本写返 `403 DEMO_READ_ONLY` |
+| `POST /api/session` | `{}` | `201` 新建 / `200` 复用 `{status}` + `Set-Cookie` | 32 字节安全随机令牌哈希存储、`HttpOnly` + `SameSite=Lax` |
 | `GET /api/assessment` | 无 | `200` `Progress`（由服务端有效答案推导 `nextStep`） | 无效/过期/撤销会话返 `401 SESSION_INVALID` |
 | `PATCH /api/assessment` | `{step, value, version}` | `200` 更新后的 `Progress` | 严格输入校验 `400`/`422`、跳步 `409 STEP_OUT_OF_ORDER`、并发旧版本 `409 STALE_VERSION`、目标 30% 规则联动清空 |
 | `POST /api/assessment/submit` | `{version}` | `200` `{status:"SUBMITTED", reportUrl:"/report"}` | 事务内 `SELECT ... FOR UPDATE` 行锁、未填完 `409 INCOMPLETE`、重复提交幂等 |
 | `GET /api/report` | 无 | `200` 免费白名单或完整 `Report` | 未提交 `409 NOT_SUBMITTED`；免费响应按白名单构造，付费键名零泄露 |
 | `POST /pay` | `{}` | `200` `{subscriptionStatus:"ACTIVE"}` | `DEMO_PAY_ENABLED=false` 返 `404`；事务条件更新 `FREE→ACTIVE` 幂等不改首次激活时间与原报告 |
-| `GET /api/report/insights` | 无 | `200` `{insights, notice}` | 免费用户仅读 `brief` 且省略 `detailed` 键；只读样本允许 GET |
+| `GET /api/report/insights` | 无 | `200` `{insights, notice}` | 免费用户仅读 `brief` 且省略 `detailed` 键 |
 | `POST /api/report/insights` | `{tier, consent: true, noticeVersion}` | `200` 已完成 / `202` 生成中 | 未同意/越权 `403`、旧告知版本 `409`、单档 3 次/全站日额 `429`、服务关闭 `503`、模型异常 `502 AI_FAILED` |
 
 ---

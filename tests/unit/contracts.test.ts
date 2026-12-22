@@ -34,8 +34,8 @@ it("按步骤精确校验值与上下界", () => {
     { step: 5, valid: [35, 80.1, 250], invalid: [34.9, 250.1, 80.01, 80.00000000001, "80"] },
     { step: 6, valid: [35, 79.9, 250], invalid: [34.9, 250.1, 79.99, "79.9"] },
     { step: 7, valid: [0, 7], invalid: [-1, 8, 3.5, "3"] },
-    { step: 8, valid: [{}, { setting: "outdoors" }, { barrier: "food" }],
-      invalid: [{ setting: "work" }, { barrier: null }, { extra: "time" }] },
+    { step: 8, valid: [{}, { setting: ["outdoors"] }, { barrier: ["food"] }],
+      invalid: [{ setting: ["work"] }, { barrier: null }, { extra: "time" }] },
   ];
   for (const { step, valid, invalid } of cases) {
     for (const value of valid) expect(patchAssessmentRequestSchema.safeParse({ step, value, version: 0 }).success).toBe(true);
@@ -103,7 +103,7 @@ it("固定样本与三组偏好可用，免费报告拒绝付费字段", () => {
     lastPoint: { date: "2026-07-30", weightKg: 65 },
   });
   expect(SYNTHETIC_PREFERENCE_SAMPLES).toEqual({
-    A: { setting: "home", barrier: "time" }, B: { setting: "gym", barrier: "time" }, C: {},
+    A: { setting: ["home"], barrier: ["time"] }, B: { setting: ["gym"], barrier: ["time"] }, C: {},
   });
   for (const preferences of Object.values(SYNTHETIC_PREFERENCE_SAMPLES)) {
     expect(preferencesSchema.safeParse(preferences).success).toBe(true);
