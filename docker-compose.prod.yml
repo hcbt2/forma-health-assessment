@@ -1,0 +1,30 @@
+name: forma
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: .env.db.local
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=30"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging: &logs
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+  web:
+    image: forma-web:production
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env.production.local
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logs
+volumes:
+  pgdata:

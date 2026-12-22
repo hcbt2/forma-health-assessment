@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum AssessmentStatus {
+  DRAFT
+  SUBMITTED
+}
+
+enum Goal {
+  lose
+  maintain
+  gain
+}
+
+enum Sex {
+  male
+  female
+}
+
+enum SubscriptionStatus {
+  FREE
+  ACTIVE
+}
+
+enum InsightTier {
+  BRIEF
+  DETAILED
+}
+
+enum InsightStatus {
+  RUNNING
+  READY
+  FAILED
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  isDemo       Boolean       @default(false) @map("is_demo")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  sessions     Session[]
+  assessment   Assessment?
+  subscription Subscription?
+
+  @@map("users")
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Assessment {
+  id              String            @id @default(uuid()) @db.Uuid
+  userId          String            @unique @map("user_id") @db.Uuid
+  status          AssessmentStatus  @default(DRAFT)
+  version         Int               @default(0)
+  goal            Goal?
+  sex             Sex?
+  age             Int?              @db.SmallInt
+  heightCm        Int?              @map("height_cm") @db.SmallInt
+  weightKg        Decimal?          @map("weight_kg") @db.Decimal(4, 1)
+  targetWeightKg  Decimal?          @map("target_weight_kg") @db.Decimal(4, 1)
+  workoutsPerWeek Int?              @map("workouts_per_week") @db.SmallInt
+  preferences     Json?
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  submittedAt     DateTime?         @map("submitted_at") @db.Timestamptz(6)
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  result          AssessmentResult?
+
+  @@map("assessments")
+}
+
+model AssessmentResult {
+  id               String      @id @default(uuid()) @db.Uuid
+  assessmentId     String      @unique @map("assessment_id") @db.Uuid
+  bmi              Decimal     @db.Decimal(6, 2)
+  dailyKcal        Int         @map("daily_kcal")
+  targetDate       DateTime    @map("target_date") @db.Date
+  curve            Json
+  algorithmVersion String      @map("algorithm_version")
+  baseDate         DateTime    @map("base_date") @db.Date
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  assessment       Assessment  @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  insights         AiInsight[]
+
+  @@map("assessment_results")
+}
+
+model Subscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @unique @map("user_id") @db.Uuid
+  subscriptionStatus SubscriptionStatus @default(FREE) @map("subscription_status")
+  activatedAt        DateTime?          @map("activated_at") @db.Timestamptz(6)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+model AiInsight {
+  id            String           @id @default(uuid()) @db.Uuid
+  resultId      String           @map("result_id") @db.Uuid
+  tier          InsightTier
+  status        InsightStatus
+  content       Json?
+  provider      String
+  model         String
+  promptVersion String           @map("prompt_version")
+  noticeVersion String           @map("notice_version")
+  consentedAt   DateTime         @map("consented_at") @db.Timestamptz(6)
+  attemptCount  Int              @map("attempt_count")
+  attemptId     String           @map("attempt_id") @db.Uuid
+  leaseUntil    DateTime?        @map("lease_until") @db.Timestamptz(6)
+  errorCode     String?          @map("error_code")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  result        AssessmentResult @relation(fields: [resultId], references: [id], onDelete: Cascade)
+
+  @@unique([resultId, tier])
+  @@map("ai_insights")
+}
+
+model AiDailyUsage {
+  day   DateTime @id @db.Date
+  calls Int      @default(0)
+
+  @@map("ai_daily_usage")
+}

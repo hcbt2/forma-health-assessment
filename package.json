@@ -1,0 +1,57 @@
+{
+  "name": "forma-health-assessment",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:cleanup": "tsx scripts/cleanup-expired-users.ts",
+    "test": "tsx scripts/test.ts all",
+    "test:unit": "vitest run --configLoader native --config vitest.config.mjs",
+    "test:integration": "tsx scripts/test.ts integration",
+    "test:e2e": "tsx scripts/test.ts e2e"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "^1.9.0",
+    "@prisma/client": "^6.19.0",
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.0.0",
+    "lucide-react": "^0.468.0",
+    "next": "^15.5.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^3.0.0",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^3.0.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.0",
+    "@next/env": "^15.5.0",
+    "@playwright/test": "^1.55.0",
+    "@types/node": "^20.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.5.0",
+    "fast-check": "^4.0.0",
+    "postcss": "^8.5.0",
+    "prisma": "^6.19.0",
+    "tailwindcss": "^3.4.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.0",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "$postcss"
+    }
+  }
+}

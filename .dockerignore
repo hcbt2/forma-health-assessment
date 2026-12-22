@@ -1,0 +1,14 @@
+**
+!package.json
+!package-lock.json
+!prisma/
+!prisma/**
+!src/
+!src/**
+!scripts/
+!scripts/cleanup-expired-users.ts
+!tsconfig.json
+!next.config.mjs
+!postcss.config.mjs
+!tailwind.config.ts
+!eslint.config.mjs

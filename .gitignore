@@ -1,0 +1,27 @@
+# Dependencies & Build
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & Local Database
+.env
+.env.local
+.env.*.local
+!.env.example
+.local-pgdata/
+.worktrees/
+
+# Playwright & Testing
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Local tool caches
+.npm-cache/
+.test-next/
+

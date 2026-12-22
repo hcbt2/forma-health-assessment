@@ -1,0 +1,17 @@
+services:
+  forma_dev:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: forma
+      POSTGRES_PASSWORD: ${FORMA_DEV_DB_PASSWORD:?请设置开发库密码}
+      POSTGRES_DB: forma_dev
+    ports:
+      - "127.0.0.1:5432:5432"
+  forma_test:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: forma
+      POSTGRES_PASSWORD: ${FORMA_TEST_DB_PASSWORD:?请设置测试库密码}
+      POSTGRES_DB: forma_test
+    ports:
+      - "127.0.0.1:5433:5432"
