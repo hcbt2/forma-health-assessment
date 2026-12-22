@@ -47,7 +47,7 @@ curl -i -b "sessionId=$PAID_SID" "$BASE/api/report"
 
 - **应用框架**：Next.js 15 App Router + React 19 + TypeScript (`strict`)
 - **视觉与图表**：Tailwind CSS 3 + Framer Motion + Recharts + Lucide
-- **数据层**：Prisma 6 + PostgreSQL（生产推荐 Supabase PostgreSQL，迁移内建 7 表 SQL `CHECK` 约束与 RLS 浏览器角色隔离）
+- **数据层**：Prisma 6 + PostgreSQL（线上使用自建 PostgreSQL 16，迁移内建 7 表 SQL `CHECK` 约束与 RLS 浏览器角色隔离）
 - **AI 与可观测性**：服务端 DeepSeek 适配器（测试/CI 零外发注入 `FakeProvider`）+ OpenTelemetry 脱敏白名单追踪
 - **测试体系**：Vitest + fast-check（属性测试）+ Playwright（375px 手机 & 1440px 桌面双端）
 
@@ -55,7 +55,11 @@ curl -i -b "sessionId=$PAID_SID" "$BASE/api/report"
 1. **准备环境与数据库**（Node `>= 20`，推荐使用项目根目录 `docker-compose.yml` 或本机 PostgreSQL 建两个独立库 `forma_dev` 与 `forma_test`）：
    ```bash
    cp .env.example .env
+   # 本地演示支付需设置 DEMO_PAY_ENABLED=true，APP_ORIGIN 与浏览器地址保持一致
+   # 使用开发 Compose 时在 .env 设置 FORMA_DEV_DB_PASSWORD、FORMA_TEST_DB_PASSWORD
+   # 按对应的用户名 forma、密码和端口 5432、5433 填写下方连接串
    # 编辑 .env 配置 DATABASE_URL、DIRECT_URL（指向 forma_dev）及 TEST_DATABASE_URL（指向 forma_test）
+   docker compose up -d  # 使用已有本地数据库时跳过
    ```
 2. **安装依赖并应用迁移**：
    ```bash
@@ -179,6 +183,19 @@ erDiagram
 ---
 
 ## 五、自动化测试（一键运行与覆盖范围）
+
+首次运行需安装 Chromium。以下命令在项目根目录执行，Linux 可在 install 后加 --with-deps。
+
+```bash
+PLAYWRIGHT_BROWSERS_PATH="$PWD/playwright/.cache/browsers" npx playwright install chromium
+```
+
+PowerShell 用户可执行以下命令。
+
+```powershell
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $PWD "playwright/.cache/browsers"
+npx playwright install chromium
+```
 
 ### 一键运行方式
 ```bash
