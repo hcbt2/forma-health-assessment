@@ -129,6 +129,9 @@ erDiagram
         date target_date
         jsonb curve
         text algorithm_version
+        text brief_grant_hash
+        timestamptz brief_grant_expires_at
+        text brief_grant_binding
         date base_date
         timestamptz created_at
     }
@@ -172,13 +175,13 @@ erDiagram
 | 方法与路径 | 请求体 | 成功响应 | 核心保护与错误码 |
 |---|---|---|---|
 | `POST /api/session` | `{}` | `201` 新建 / `200` 复用 `{status}` + `Set-Cookie` | 32 字节安全随机令牌哈希存储、`HttpOnly` + `SameSite=Lax` |
-| `GET /api/assessment` | 无 | `200` `Progress`（由服务端有效答案推导 `nextStep`） | 无效/过期/撤销会话返 `401 SESSION_INVALID` |
+| `GET /api/assessment` | 无 | `200` `Progress`（由服务端推导 `nextStep`，完整草稿附 `briefNotice`） | 无效/过期/撤销会话返 `401 SESSION_INVALID` |
 | `PATCH /api/assessment` | `{step, value, version}` | `200` 更新后的 `Progress` | 严格输入校验 `400`/`422`、跳步 `409 STEP_OUT_OF_ORDER`、并发旧版本 `409 STALE_VERSION`、目标 30% 规则联动清空 |
-| `POST /api/assessment/submit` | `{version}` | `200` `{status:"SUBMITTED", reportUrl:"/report"}` | 事务内 `SELECT ... FOR UPDATE` 行锁、未填完 `409 INCOMPLETE`、重复提交幂等 |
+| `POST /api/assessment/submit` | `{version, briefConsent?}` | `200` `{status:"SUBMITTED", reportUrl:"/report", briefGrant?}` | 事务内 `SELECT ... FOR UPDATE` 行锁、未填完 `409 INCOMPLETE`、重复提交幂等 |
 | `GET /api/report` | 无 | `200` 免费白名单或完整 `Report` | 未提交 `409 NOT_SUBMITTED`；免费响应按白名单构造，付费键名零泄露 |
 | `POST /pay` | `{}` | `200` `{subscriptionStatus:"ACTIVE"}` | `DEMO_PAY_ENABLED=false` 返 `404`；事务条件更新 `FREE→ACTIVE` 幂等不改首次激活时间与原报告 |
 | `GET /api/report/insights` | 无 | `200` `{insights, notice}` | 免费用户仅读 `brief` 且省略 `detailed` 键 |
-| `POST /api/report/insights` | `{tier, consent: true, noticeVersion}` | `200` 已完成 / `202` 生成中 | 未同意/越权 `403`、旧告知版本 `409`、单档 3 次/全站日额 `429`、服务关闭 `503`、模型异常 `502 AI_FAILED` |
+| `POST /api/report/insights` | `{tier, consent: true, noticeVersion, briefGrant?}` | `200` 已完成 / `202` 生成中 | 未同意/越权 `403`、旧告知版本 `409`、单档 3 次/全站日额 `429`、服务关闭 `503`、模型异常 `502 AI_FAILED` |
 
 ---
 
