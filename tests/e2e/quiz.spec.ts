@@ -205,7 +205,7 @@ test("回改目标方向导致原目标体重失效：自动清空并要求重�
   await targetInput.fill("90");
   await page.getByRole("button", { name: "保存并继续" }).click();
   await expect(page.getByRole("heading", { name: "核对你的测评信息" })).toBeVisible();
-  await expect(page.getByText("增重")).toBeVisible();
+  await expect(page.getByText("增重", { exact: true })).toBeVisible();
   await expect(page.getByText("90 kg")).toBeVisible();
   await expect(page.getByText("3 天/周")).toBeVisible();
 });
