@@ -7,8 +7,8 @@
 ## 一、快速体验与评审复现入口
 
 - **线上演示地址**：[https://oheb.top](https://oheb.top)
-- **持续集成**：[![工程检查](https://github.com/hcbt2/forma-health-assessment/actions/workflows/ci.yml/badge.svg)](https://github.com/hcbt2/forma-health-assessment/actions/workflows/ci.yml)
-- **只读已付费演示 `PAID_SID`**：通过 `npm run db:seed` 生成并刷新 7 天有效期（仅允许 `GET /api/assessment`、`GET /api/report`、`GET /api/report/insights`，任何写请求返回 `403 DEMO_READ_ONLY`）
+- **持续集成**：[![工程检查](https://github.com/hcbt2/forma-health-assessment/actions/workflows/ci.yml/badge.svg)](https://github.com/hcbt2/forma-health-assessment/actions/workflows/ci.yml) · [首轮验收记录](https://github.com/hcbt2/forma-health-assessment/actions/runs/51011891638)
+- **已付费只读样本** `Hk7ASbWZOPqeEBcQFef1kG5z5G3c7rtHDuiHPAkAzvQ`，有效期至 **2026-12-29 16:38:41 北京时间**。仅限合成数据的读取，写请求返回 `403 DEMO_READ_ONLY`。维护者可运行 `npm run db:seed` 生成新的 7 天样本，旧会话随即失效。
 
 ### 1. 浏览器完整路径体验
 1. 打开首页 `/` → 点击「开始测评」创建匿名会话（`HttpOnly` Cookie，7 天有效）。
@@ -19,12 +19,12 @@
 
 ### 2. 评审 `curl` 可重放验证命令（付费前后差异化返回 + 幂等 `/pay`）
 
-> 请分别使用一条已提交但尚未支付的本地会话 Cookie（`SID`）与种子脚本生成的只读付费会话（`PAID_SID`），避免先付费导致无法观察免费态。
+> 在浏览器中提交一次虚构测评并停留在免费报告页。从开发者工具的 Cookie 面板复制该站点的 `sessionId` 填入 `SID`，仅在本机使用。只读样本可以直接运行第 4 条命令。
 
 ```bash
-BASE="http://localhost:3000"   # 线上评审请替换为正式公网 Origin（不带末尾斜杠）
+BASE="https://oheb.top"
 SID="<你的已提交免费会话 sessionId>"
-PAID_SID="<npm run db:seed 生成的只读已付费 sessionId>"
+PAID_SID="Hk7ASbWZOPqeEBcQFef1kG5z5G3c7rtHDuiHPAkAzvQ"
 
 # 1. 非会员免费态（严格白名单，仅含 access=free, summary, requiresPayment=true）
 curl -i -b "sessionId=$SID" "$BASE/api/report"
@@ -209,3 +209,24 @@ npm run test:e2e         # Playwright 双端（375px 手机 & 1440px 桌面）�
 - **授权与最小化外发**：默认不勾选同意；授权弹窗与外发请求共用同一投影函数（`src/server/ai/projection.ts`），仅发送 `goal`、`activityBand`、`changeBand`（仅会员详细版附带主动选择的 `setting`/`barrier`），绝不外发年龄、性别、身高、体重、精确指标或任何标识符。
 - **限额与降级**：单档最多预留 3 次调用，全站按 UTC 日分桶限制每日调用量（`AI_DAILY_LIMIT`）；模型超时（15 秒无自动重试）、限流或输出校验失败时写入 `FAILED` 并展示明确标注的「通用说明」与通用记录习惯清单，不影响核心报告与支付。
 - **脱敏 Trace 定位**：服务端 OpenTelemetry 默认以受限 JSON 日志输出（配置 `OTEL_EXPORTER_OTLP_ENDPOINT` 时启用 OTLP 导出），仅允许固定路由、`requestId`、`traceId`、`attemptId`、模型/模板版本、分支、耗时、错误分类与 token 用量，可通过响应头 `X-Request-Id` 反查完整子跨度（`auth.check` → `insight.claim` → `model.generate` → `output.validate` → `insight.persist`）。
+
+## 七、自建服务器部署
+
+生产环境使用 Docker Compose、PostgreSQL 16 和 Nginx。应用仅绑定 `127.0.0.1:3000`，数据库只在容器网络中可见。反向代理应转发原始 Origin，设置正确的 Host 和 X-Forwarded-Proto，并在公网启用 HTTPS。
+
+在部署目录创建两个权限为 600 的本地文件，均不提交到 Git。
+
+- `.env.db.local` 设置 `POSTGRES_USER`、`POSTGRES_PASSWORD`、`POSTGRES_DB`。首次启动后给应用创建独立的非超级用户并授予该数据库所有权。
+- `.env.production.local` 参照 `.env.example`，数据库主机填 `db`，使用应用账号。设置 `APP_ORIGIN` 为正式 HTTPS 来源且不带末尾斜杠，打开 `DEMO_PAY_ENABLED`。AI 功能需要单独配置模型与密钥。测试库配置仅供本地与 CI 使用。
+
+```bash
+dc() { docker compose -f docker-compose.prod.yml "$@"; }
+dc build web
+dc up -d --wait db
+# 首次部署须在此完成上述应用账号授权
+dc run --rm --no-deps web ./node_modules/.bin/prisma migrate deploy
+dc up -d --no-build web
+dc exec -T web npm run db:seed
+```
+
+定时执行 `dc exec -T web npm run db:cleanup` 清理过期普通会话。通过 `dc logs web` 按请求编号定位结构化日志。公开演示仅使用模拟支付。
