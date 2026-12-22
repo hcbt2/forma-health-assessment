@@ -89,7 +89,7 @@ test("完成前 7 步并跳过偏好到达核对页，关闭重开直接恢复�
   expect(JSON.parse(req.postData() ?? "{}")).toMatchObject({ step: 8, value: {} });
 
   await expect(page.getByRole("heading", { name: "核对你的测评信息" })).toBeVisible();
-  await expect(page.getByText(/提交后将锁定答案，无法再修改/)).toBeVisible();
+  await expect(page.getByText(/提交后无法修改/)).toBeVisible();
   await expect(page.getByText("已跳过")).toBeVisible();
 
   // 关闭页面后在同一浏览器上下文重开 /quiz，直接恢复到核对页
